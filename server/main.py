@@ -16,11 +16,15 @@ from server.config import (
     AppConfig,
     CameraEntry,
     build_camera_id,
+    camera_data_from_entry,
     default_state_calibration,
     get_active_camera,
     history_maxlen,
+    load_camera_data,
     load_config,
+    merge_camera_data,
     merge_config,
+    save_camera_data,
     save_config,
     validate_camera_id,
     validate_roi_name,
@@ -39,11 +43,14 @@ class AppRuntime:
     def __init__(self, base_dir: Path):
         self.base_dir = base_dir
         self.config_path = base_dir / "config.toml"
-        self.references_dir = base_dir / "references"
-        self.references_dir.mkdir(parents=True, exist_ok=True)
+        self.camera_data_root = base_dir / "camera_data"
+        self.legacy_references_dir = base_dir / "references"
+        self.camera_data_root.mkdir(parents=True, exist_ok=True)
 
         self.config: AppConfig = load_config(self.config_path)
-        self._migrate_legacy_reference_layout()
+        self._migrate_legacy_storage()
+        self._load_camera_configs()
+
         active_camera = self.active_camera()
         self.camera = CameraWorker(
             active_camera.url if active_camera is not None else "",
@@ -88,8 +95,14 @@ class AppRuntime:
     def active_camera_id(self) -> str | None:
         return self.config.active_camera_id
 
+    def camera_dir(self, camera_id: str) -> Path:
+        return self.camera_data_root / camera_id
+
+    def camera_config_path(self, camera_id: str) -> Path:
+        return self.camera_dir(camera_id) / "config.toml"
+
     def camera_reference_dir(self, camera_id: str) -> Path:
-        return self.references_dir / camera_id
+        return self.camera_dir(camera_id)
 
     def active_reference_dir(self) -> Path | None:
         camera_id = self.active_camera_id()
@@ -108,8 +121,8 @@ class AppRuntime:
         async with self._config_lock:
             previous = self.config
             new_config = merge_config(self.config, patch)
-            save_config(self.config_path, new_config)
             self.config = new_config
+            self._persist_configs()
             self.ring.resize(history_maxlen(new_config))
             previous_active = get_active_camera(previous)
             new_active = get_active_camera(new_config)
@@ -145,7 +158,7 @@ class AppRuntime:
                 current["active_camera_id"] = camera_id
             previous = self.config
             self.config = AppConfig.model_validate(current)
-            save_config(self.config_path, self.config)
+            self._persist_configs()
             self.ring.resize(history_maxlen(self.config))
         await self._apply_active_camera_change(previous, self.config)
         return self.config
@@ -159,7 +172,7 @@ class AppRuntime:
             current = self.config.model_dump(mode="python")
             current["active_camera_id"] = camera_id
             self.config = AppConfig.model_validate(current)
-            save_config(self.config_path, self.config)
+            self._persist_configs()
             self.ring.resize(history_maxlen(self.config))
         await self._apply_active_camera_change(previous, self.config)
         return self.config
@@ -176,12 +189,12 @@ class AppRuntime:
             if current.get("active_camera_id") == camera_id:
                 current["active_camera_id"] = remaining_ids[0] if remaining_ids else None
             self.config = AppConfig.model_validate(current)
-            save_config(self.config_path, self.config)
+            self._persist_configs()
             self.ring.resize(history_maxlen(self.config))
 
-        ref_dir = self.camera_reference_dir(camera_id)
-        if ref_dir.exists():
-            shutil.rmtree(ref_dir)
+        camera_dir = self.camera_dir(camera_id)
+        if camera_dir.exists():
+            shutil.rmtree(camera_dir)
 
         await self._apply_active_camera_change(previous, self.config)
         return self.config
@@ -201,7 +214,7 @@ class AppRuntime:
             current = self.config.model_dump(mode="python")
             current["cameras"][active_id]["analysis"]["rois"].pop(roi_name, None)
             self.config = AppConfig.model_validate(current)
-            save_config(self.config_path, self.config)
+            self._persist_configs()
             self.ring.resize(history_maxlen(self.config))
 
         await self._apply_active_camera_change(previous, self.config)
@@ -225,12 +238,12 @@ class AppRuntime:
                 active_id is not None
                 and state_name not in self.config.cameras[active_id].states
             ):
-                updated_states = self.config.model_dump(mode="python")
-                updated_states["cameras"][active_id].setdefault("states", {})[state_name] = (
+                updated = self.config.model_dump(mode="python")
+                updated["cameras"][active_id].setdefault("states", {})[state_name] = (
                     default_state_calibration().model_dump(mode="python")
                 )
-                self.config = AppConfig.model_validate(updated_states)
-                save_config(self.config_path, self.config)
+                self.config = AppConfig.model_validate(updated)
+                self._persist_configs()
 
     async def delete_reference(self, state_name: str) -> None:
         ref_dir = self.active_reference_dir()
@@ -250,12 +263,12 @@ class AppRuntime:
                 updated = self.config.model_dump(mode="python")
                 updated["cameras"][active_id]["states"].pop(state_name, None)
                 self.config = AppConfig.model_validate(updated)
-                save_config(self.config_path, self.config)
+                self._persist_configs()
 
     async def _reload_active_references(self) -> None:
         ref_dir = self.active_reference_dir()
         if ref_dir is None:
-            empty_dir = self.references_dir / "_empty"
+            empty_dir = self.camera_data_root / "_empty"
             empty_dir.mkdir(parents=True, exist_ok=True)
             await asyncio.to_thread(self.analyzer.load_references, empty_dir)
             return
@@ -304,21 +317,62 @@ class AppRuntime:
         if active_changed:
             await self._reload_active_references()
 
-    def _migrate_legacy_reference_layout(self) -> None:
-        active_id = self.active_camera_id()
-        if active_id is None:
-            return
+    def _persist_configs(self) -> None:
+        save_config(self.config_path, self.config)
+        for camera_id, camera in self.config.cameras.items():
+            save_camera_data(self.camera_config_path(camera_id), camera_data_from_entry(camera))
 
-        legacy_files = sorted(self.references_dir.glob("*.png"))
-        if not legacy_files:
-            return
+    def _load_camera_configs(self) -> None:
+        current = self.config.model_dump(mode="python")
+        cameras = current.get("cameras", {})
 
-        target_dir = self.camera_reference_dir(active_id)
-        target_dir.mkdir(parents=True, exist_ok=True)
-        for legacy_file in legacy_files:
-            target_path = target_dir / legacy_file.name
-            if not target_path.exists():
-                legacy_file.replace(target_path)
+        for camera_id, camera_payload in list(cameras.items()):
+            legacy_camera = CameraEntry.model_validate(camera_payload)
+            camera_path = self.camera_config_path(camera_id)
+            camera_data = load_camera_data(camera_path)
+            has_existing_file = camera_path.exists()
+            if has_existing_file:
+                merged_camera = merge_camera_data(legacy_camera, camera_data)
+            else:
+                merged_camera = legacy_camera
+                save_camera_data(camera_path, camera_data_from_entry(legacy_camera))
+            cameras[camera_id] = merged_camera.model_dump(mode="python")
+
+        self.config = AppConfig.model_validate(current)
+        self._persist_configs()
+
+    def _migrate_legacy_storage(self) -> None:
+        if self.legacy_references_dir.exists():
+            for legacy_dir in sorted(path for path in self.legacy_references_dir.iterdir() if path.is_dir()):
+                target_dir = self.camera_dir(legacy_dir.name)
+                self._merge_directory(legacy_dir, target_dir)
+
+            active_id = self.active_camera_id()
+            if active_id is not None:
+                target_dir = self.camera_dir(active_id)
+                target_dir.mkdir(parents=True, exist_ok=True)
+                for legacy_file in sorted(self.legacy_references_dir.glob("*.png")):
+                    target_path = target_dir / legacy_file.name
+                    if not target_path.exists():
+                        legacy_file.replace(target_path)
+
+            try:
+                self.legacy_references_dir.rmdir()
+            except OSError:
+                pass
+
+    def _merge_directory(self, source: Path, target: Path) -> None:
+        target.mkdir(parents=True, exist_ok=True)
+        for child in sorted(source.iterdir()):
+            target_child = target / child.name
+            if child.is_dir():
+                self._merge_directory(child, target_child)
+            elif not target_child.exists():
+                child.replace(target_child)
+        try:
+            source.rmdir()
+        except OSError:
+            pass
 
 
 @asynccontextmanager

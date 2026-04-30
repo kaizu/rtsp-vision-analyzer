@@ -20,11 +20,16 @@ uv sync
 
 ## 起動
 
-`config.toml` の `camera.url` は初期値として次を設定済みです。
+ルートの `config.toml` には RTSP サーバー一覧、アクティブサーバー、履歴長、プレビュー FPS、HTTP サーバー設定などの全体設定を保存します。
 
-```toml
-rtsp://10.5.1.130:8554/ipcam231
-```
+各 RTSP サーバー固有の設定と基準画像は `camera_data/<camera_id>/` に保存されます。
+
+- `camera_data/<camera_id>/config.toml`
+  - `analysis.rate_hz`
+  - `analysis.rois.*`
+  - `states.*`
+- `camera_data/<camera_id>/*.png`
+  - 基準画像
 
 起動:
 
@@ -36,7 +41,7 @@ uv run uvicorn server.main:app --host 0.0.0.0 --port 8000
 
 基準画像はフレーム全体を保存し、解析時に現在の ROI を基準画像側へスケーリングして切り出して比較します。既存の ROI 切り出し基準画像を使っている場合は、再登録した方が整合が取れます。
 
-複数の RTSP サーバーを登録でき、アクティブな 1 台だけを解析対象にします。ROI と状態定義、基準画像は RTSP サーバーごとに分離され、切り替え時に時系列履歴はクリアされます。
+複数の RTSP サーバーを登録でき、アクティブな 1 台だけを解析対象にします。ROI と状態定義、基準画像は RTSP サーバーごとに `camera_data/<camera_id>/` へ分離され、切り替え時に時系列履歴はクリアされます。
 
 ## 主な API
 

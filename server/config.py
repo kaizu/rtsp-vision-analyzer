@@ -85,6 +85,19 @@ class CameraEntry(BaseModel):
         return self
 
 
+class CameraDataConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
+    states: dict[str, StateCalibration] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def validate_state_names(self) -> "CameraDataConfig":
+        for state_name in self.states:
+            validate_state_name(state_name)
+        return self
+
+
 class AppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -137,6 +150,13 @@ def load_config(path: Path) -> AppConfig:
     return AppConfig.model_validate(data)
 
 
+def load_camera_data(path: Path) -> CameraDataConfig:
+    if not path.exists():
+        return CameraDataConfig()
+    raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    return CameraDataConfig.model_validate(raw)
+
+
 def merge_config(config: AppConfig, patch: dict[str, Any]) -> AppConfig:
     merged = _deep_merge(config.model_dump(mode="python"), patch)
     return AppConfig.model_validate(merged)
@@ -150,6 +170,35 @@ def save_config(path: Path, config: AppConfig) -> None:
         tmp.write(dumps_config(config))
         temp_path = Path(tmp.name)
     temp_path.replace(path)
+
+
+def save_camera_data(path: Path, config: CameraDataConfig) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", dir=path.parent, delete=False
+    ) as tmp:
+        tmp.write(dumps_camera_data(config))
+        temp_path = Path(tmp.name)
+    temp_path.replace(path)
+
+
+def camera_data_from_entry(camera: CameraEntry) -> CameraDataConfig:
+    return CameraDataConfig(
+        analysis=AnalysisConfig.model_validate(camera.analysis.model_dump(mode="python")),
+        states={
+            name: StateCalibration.model_validate(state.model_dump(mode="python"))
+            for name, state in camera.states.items()
+        },
+    )
+
+
+def merge_camera_data(camera: CameraEntry, data: CameraDataConfig) -> CameraEntry:
+    merged = camera.model_dump(mode="python")
+    merged["analysis"] = data.analysis.model_dump(mode="python")
+    merged["states"] = {
+        name: state.model_dump(mode="python") for name, state in data.states.items()
+    }
+    return CameraEntry.model_validate(merged)
 
 
 def history_maxlen(config: AppConfig) -> int:
@@ -185,35 +234,8 @@ def dumps_config(config: AppConfig) -> str:
                 f'url = "{_escape(camera.url)}"',
                 f"reconnect_max_delay = {_fmt_float(camera.reconnect_max_delay)}",
                 "",
-                f"[cameras.{camera_id}.analysis]",
-                f"rate_hz = {_fmt_float(camera.analysis.rate_hz)}",
-                "",
             ]
         )
-
-        for roi_name in sorted(camera.analysis.rois):
-            roi = camera.analysis.rois[roi_name]
-            lines.extend(
-                [
-                    f"[cameras.{camera_id}.analysis.rois.{roi_name}]",
-                    f"x = {roi.x}",
-                    f"y = {roi.y}",
-                    f"width = {roi.width}",
-                    f"height = {roi.height}",
-                    "",
-                ]
-            )
-
-        for state_name in sorted(camera.states):
-            state = camera.states[state_name]
-            lines.extend(
-                [
-                    f"[cameras.{camera_id}.states.{state_name}]",
-                    f"threshold = {_fmt_float(state.threshold)}",
-                    f"temperature = {_fmt_float(state.temperature)}",
-                    "",
-                ]
-            )
 
     lines.extend(
         [
@@ -229,6 +251,40 @@ def dumps_config(config: AppConfig) -> str:
             "",
         ]
     )
+
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def dumps_camera_data(config: CameraDataConfig) -> str:
+    lines = [
+        "[analysis]",
+        f"rate_hz = {_fmt_float(config.analysis.rate_hz)}",
+        "",
+    ]
+
+    for roi_name in sorted(config.analysis.rois):
+        roi = config.analysis.rois[roi_name]
+        lines.extend(
+            [
+                f"[analysis.rois.{roi_name}]",
+                f"x = {roi.x}",
+                f"y = {roi.y}",
+                f"width = {roi.width}",
+                f"height = {roi.height}",
+                "",
+            ]
+        )
+
+    for state_name in sorted(config.states):
+        state = config.states[state_name]
+        lines.extend(
+            [
+                f"[states.{state_name}]",
+                f"threshold = {_fmt_float(state.threshold)}",
+                f"temperature = {_fmt_float(state.temperature)}",
+                "",
+            ]
+        )
 
     return "\n".join(lines).rstrip() + "\n"
 
