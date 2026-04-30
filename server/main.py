@@ -23,6 +23,7 @@ from server.config import (
     merge_config,
     save_config,
     validate_camera_id,
+    validate_roi_name,
 )
 from server.pipeline import AnalysisLoop
 from server.ring import Ring
@@ -116,7 +117,7 @@ class AppRuntime:
                 previous_active is not None
                 and new_active is not None
                 and previous.active_camera_id == new_config.active_camera_id
-                and previous_active.analysis.roi != new_active.analysis.roi
+                and previous_active.analysis.rois != new_active.analysis.rois
             ):
                 self.analyzer.clear_cache()
         await self._apply_active_camera_change(previous, self.config)
@@ -181,6 +182,27 @@ class AppRuntime:
         ref_dir = self.camera_reference_dir(camera_id)
         if ref_dir.exists():
             shutil.rmtree(ref_dir)
+
+        await self._apply_active_camera_change(previous, self.config)
+        return self.config
+
+    async def delete_roi(self, roi_name: str) -> AppConfig:
+        validate_roi_name(roi_name)
+        async with self._config_lock:
+            active_id = self.config.active_camera_id
+            if active_id is None:
+                raise ValueError("no active camera configured")
+
+            camera = self.config.cameras[active_id]
+            if roi_name not in camera.analysis.rois:
+                raise ValueError("roi_name not found")
+
+            previous = self.config
+            current = self.config.model_dump(mode="python")
+            current["cameras"][active_id]["analysis"]["rois"].pop(roi_name, None)
+            self.config = AppConfig.model_validate(current)
+            save_config(self.config_path, self.config)
+            self.ring.resize(history_maxlen(self.config))
 
         await self._apply_active_camera_change(previous, self.config)
         return self.config
@@ -256,7 +278,7 @@ class AppRuntime:
             previous_active is not None
             and current_active is not None
             and previous_active_id == current_active_id
-            and previous_active.analysis.roi != current_active.analysis.roi
+            and previous_active.analysis.rois != current_active.analysis.rois
         )
 
         if active_changed or roi_changed:

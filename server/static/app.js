@@ -6,18 +6,25 @@ const state = {
   chart: null,
   roiDraft: null,
   roiDirty: false,
+  selectedRoiName: null,
 };
 
 const COLORS = ["#a13d2d", "#20595d", "#c58f2b", "#7b4f9f", "#2f6f3b", "#6b7280"];
 const CHART_WINDOW_SECONDS = 600;
 const Y_AXIS_PADDING_RATIO = 0.1;
 const Y_AXIS_MIN_SPAN = 0.05;
+const ROI_NAME_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
+const MAX_ROIS_PER_CAMERA = 5;
 
 const els = {
   preview: document.getElementById("preview"),
   canvas: document.getElementById("roi-canvas"),
   roiReadout: document.getElementById("roi-readout"),
   saveRoiBtn: document.getElementById("save-roi-btn"),
+  roiSelect: document.getElementById("roi-select"),
+  deleteRoiBtn: document.getElementById("delete-roi-btn"),
+  roiNameInput: document.getElementById("roi-name-input"),
+  addRoiBtn: document.getElementById("add-roi-btn"),
   cameraSelect: document.getElementById("camera-select"),
   activateCameraBtn: document.getElementById("activate-camera-btn"),
   deleteCameraBtn: document.getElementById("delete-camera-btn"),
@@ -74,6 +81,10 @@ function activeCamera() {
   return state.config?.cameras?.[cameraId] || null;
 }
 
+function activeRois() {
+  return activeCamera()?.analysis?.rois || {};
+}
+
 function hasActiveCamera() {
   return activeCamera() !== null;
 }
@@ -119,6 +130,54 @@ function normalizeRoi(start, end) {
   };
 }
 
+function cloneRoi(roi) {
+  return {
+    x: roi.x,
+    y: roi.y,
+    width: roi.width,
+    height: roi.height,
+  };
+}
+
+function defaultRoi() {
+  return { x: 0, y: 0, width: 320, height: 240 };
+}
+
+function sortedKeys(object) {
+  return Object.keys(object || {}).sort();
+}
+
+function ensureSelectedRoi() {
+  const rois = activeRois();
+  if (state.selectedRoiName && rois[state.selectedRoiName]) {
+    return;
+  }
+
+  const [firstRoiName] = sortedKeys(rois);
+  state.selectedRoiName = firstRoiName || null;
+  state.roiDirty = false;
+  state.roiDraft = null;
+}
+
+function selectedRoi() {
+  const roiName = state.selectedRoiName;
+  if (!roiName) {
+    return null;
+  }
+  return activeRois()[roiName] || null;
+}
+
+function effectiveRoi(roiName) {
+  const roi = activeRois()[roiName];
+  if (!roi) {
+    return null;
+  }
+  if (state.roiDirty && roiName === state.selectedRoiName && state.roiDraft) {
+    return state.roiDraft;
+  }
+  return roi;
+}
+
 function resizeCanvas() {
   const rect = els.preview.getBoundingClientRect();
   els.canvas.width = Math.max(1, Math.round(rect.width));
@@ -126,23 +185,58 @@ function resizeCanvas() {
   drawRoi();
 }
 
+function drawRoiLabel(ctx, roiName, canvasRoi, isSelected) {
+  ctx.font = "600 13px sans-serif";
+  const paddingX = 6;
+  const paddingY = 4;
+  const textWidth = ctx.measureText(roiName).width;
+  const boxWidth = textWidth + paddingX * 2;
+  const boxHeight = 20;
+  const x = canvasRoi.x;
+  const y = Math.max(0, canvasRoi.y - boxHeight - 4);
+
+  ctx.fillStyle = isSelected ? "rgba(32, 89, 93, 0.9)" : "rgba(75, 85, 99, 0.82)";
+  ctx.fillRect(x, y, boxWidth, boxHeight);
+  ctx.fillStyle = "#f8fafc";
+  ctx.fillText(roiName, x + paddingX, y + boxHeight - paddingY);
+}
+
 function drawRoi() {
   const ctx = els.canvas.getContext("2d");
   ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
 
-  const roi = state.roiDirty ? state.roiDraft : activeCamera()?.analysis?.roi;
-  if (!roi) {
+  const roiNames = sortedKeys(activeRois());
+  if (!roiNames.length) {
     els.roiReadout.textContent = "ROI: -";
     return;
   }
 
-  const canvasRoi = naturalToCanvas(roi);
-  ctx.fillStyle = "rgba(161, 61, 45, 0.14)";
-  ctx.strokeStyle = state.roiDirty ? "#20595d" : "#a13d2d";
-  ctx.lineWidth = 3;
-  ctx.fillRect(canvasRoi.x, canvasRoi.y, canvasRoi.width, canvasRoi.height);
-  ctx.strokeRect(canvasRoi.x, canvasRoi.y, canvasRoi.width, canvasRoi.height);
-  els.roiReadout.textContent = `ROI: x=${roi.x}, y=${roi.y}, width=${roi.width}, height=${roi.height}`;
+  for (const roiName of roiNames) {
+    const roi = effectiveRoi(roiName);
+    if (!roi) {
+      continue;
+    }
+
+    const canvasRoi = naturalToCanvas(roi);
+    const isSelected = roiName === state.selectedRoiName;
+    ctx.fillStyle = isSelected ? "rgba(32, 89, 93, 0.16)" : "rgba(161, 61, 45, 0.1)";
+    ctx.strokeStyle = isSelected ? "#20595d" : "#a13d2d";
+    ctx.lineWidth = isSelected ? 3 : 2;
+    ctx.fillRect(canvasRoi.x, canvasRoi.y, canvasRoi.width, canvasRoi.height);
+    ctx.strokeRect(canvasRoi.x, canvasRoi.y, canvasRoi.width, canvasRoi.height);
+    drawRoiLabel(ctx, roiName, canvasRoi, isSelected);
+  }
+
+  const roiName = state.selectedRoiName;
+  const roi = roiName ? effectiveRoi(roiName) : null;
+  if (!roiName || !roi) {
+    els.roiReadout.textContent = `ROIs: ${roiNames.length}`;
+    return;
+  }
+
+  const draftSuffix = state.roiDirty ? " (unsaved)" : "";
+  els.roiReadout.textContent =
+    `${roiName}: x=${roi.x}, y=${roi.y}, width=${roi.width}, height=${roi.height}${draftSuffix}`;
 }
 
 function renderCameraSelect() {
@@ -175,9 +269,42 @@ function renderCameraSelect() {
   els.deleteCameraBtn.disabled = false;
 }
 
+function renderRoiControls() {
+  ensureSelectedRoi();
+
+  const rois = activeRois();
+  const roiNames = sortedKeys(rois);
+  els.roiSelect.innerHTML = "";
+
+  if (!roiNames.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "No ROIs configured";
+    els.roiSelect.appendChild(option);
+    els.roiSelect.disabled = true;
+    els.saveRoiBtn.disabled = true;
+    els.deleteRoiBtn.disabled = true;
+    return;
+  }
+
+  roiNames.forEach((roiName) => {
+    const option = document.createElement("option");
+    option.value = roiName;
+    option.textContent = roiName;
+    option.selected = roiName === state.selectedRoiName;
+    els.roiSelect.appendChild(option);
+  });
+
+  els.roiSelect.disabled = false;
+  els.saveRoiBtn.disabled = false;
+  els.deleteRoiBtn.disabled = false;
+}
+
 async function loadConfig() {
   state.config = await fetchJSON("/api/config");
+  ensureSelectedRoi();
   renderCameraSelect();
+  renderRoiControls();
   const camera = activeCamera();
   els.cameraName.textContent = camera?.name || "-";
   els.cameraUrl.textContent = camera?.url || "-";
@@ -221,16 +348,37 @@ function knownStateNames() {
 
   Object.keys(activeCamera()?.states || {}).forEach((name) => names.add(name));
 
-  state.metrics.forEach((item) => {
-    Object.keys(item.probs || {}).forEach((name) => names.add(name));
-    Object.keys(item.scores || {}).forEach((name) => names.add(name));
-  });
-
   return Array.from(names).sort();
 }
 
-function chartSeriesNames() {
-  return [...knownStateNames(), "p_none"];
+function knownRoiNames() {
+  return sortedKeys(activeRois());
+}
+
+function chartSeriesDefinitions() {
+  const stateNames = knownStateNames();
+  const roiNames = knownRoiNames();
+  const definitions = [];
+
+  roiNames.forEach((roiName) => {
+    stateNames.forEach((stateName) => {
+      definitions.push({
+        key: `${roiName}:${stateName}`,
+        label: `${roiName}:${stateName}`,
+        roiName,
+        stateName,
+        kind: "state",
+      });
+    });
+    definitions.push({
+      key: `${roiName}:p_none`,
+      label: `${roiName}:p_none`,
+      roiName,
+      kind: "p_none",
+    });
+  });
+
+  return definitions;
 }
 
 function yScaleRange(self) {
@@ -263,18 +411,12 @@ function yScaleRange(self) {
 
   if (min === max) {
     const halfSpan = Y_AXIS_MIN_SPAN / 2;
-    return [
-      Math.max(0, min - halfSpan),
-      Math.min(1, max + halfSpan),
-    ];
+    return [Math.max(0, min - halfSpan), Math.min(1, max + halfSpan)];
   }
 
   const span = Math.max(max - min, Y_AXIS_MIN_SPAN);
   const padding = span * Y_AXIS_PADDING_RATIO;
-  return [
-    Math.max(0, min - padding),
-    Math.min(1, max + padding),
-  ];
+  return [Math.max(0, min - padding), Math.min(1, max + padding)];
 }
 
 function rebuildChart() {
@@ -287,11 +429,11 @@ function rebuildChart() {
     state.chart = null;
   }
 
-  const names = chartSeriesNames();
+  const definitions = chartSeriesDefinitions();
   const series = [
     { label: "time" },
-    ...names.map((name, index) => ({
-      label: name,
+    ...definitions.map((definition, index) => ({
+      label: definition.label,
       stroke: COLORS[index % COLORS.length],
       width: 2,
       spanGaps: true,
@@ -351,19 +493,28 @@ function rebuildChart() {
 }
 
 function buildChartData() {
-  const names = chartSeriesNames();
+  const definitions = chartSeriesDefinitions();
   const xs = [];
-  const ys = names.map(() => []);
+  const ys = definitions.map(() => []);
+
   for (const item of state.metrics) {
     xs.push(item.ts * 1000);
-    names.forEach((name, index) => {
-      if (name === "p_none") {
-        ys[index].push(item.p_none ?? null);
-      } else {
-        ys[index].push(item.probs?.[name] ?? null);
+    definitions.forEach((definition, index) => {
+      const roiMetrics = item.rois?.[definition.roiName];
+      if (!roiMetrics) {
+        ys[index].push(null);
+        return;
       }
+
+      if (definition.kind === "p_none") {
+        ys[index].push(roiMetrics.p_none ?? null);
+        return;
+      }
+
+      ys[index].push(roiMetrics.probs?.[definition.stateName] ?? null);
     });
   }
+
   return [xs, ...ys];
 }
 
@@ -460,6 +611,7 @@ function renderReferences() {
         body: JSON.stringify(patch),
       });
       renderCameraSelect();
+      renderRoiControls();
       rebuildChart();
       renderReferences();
     });
@@ -474,7 +626,8 @@ async function refreshAppState() {
 
 async function saveRoi() {
   const cameraId = activeCameraId();
-  if (!state.roiDraft || !cameraId) {
+  const roiName = state.selectedRoiName;
+  if (!state.roiDraft || !cameraId || !roiName) {
     return;
   }
   state.config = await fetchJSON("/api/config", {
@@ -483,7 +636,11 @@ async function saveRoi() {
     body: JSON.stringify({
       cameras: {
         [cameraId]: {
-          analysis: { roi: state.roiDraft },
+          analysis: {
+            rois: {
+              [roiName]: state.roiDraft,
+            },
+          },
         },
       },
     }),
@@ -491,11 +648,15 @@ async function saveRoi() {
   state.roiDirty = false;
   state.roiDraft = null;
   renderCameraSelect();
+  renderRoiControls();
   drawRoi();
 }
 
 function setupRoiEditor() {
   els.canvas.addEventListener("mousedown", (event) => {
+    if (!state.selectedRoiName) {
+      return;
+    }
     drag = { start: clientToNatural(event.clientX, event.clientY) };
   });
 
@@ -520,6 +681,87 @@ function setupRoiEditor() {
     drawRoi();
   });
 
+  els.roiSelect.addEventListener("change", () => {
+    state.selectedRoiName = els.roiSelect.value || null;
+    state.roiDirty = false;
+    state.roiDraft = null;
+    drawRoi();
+  });
+
+  els.addRoiBtn.addEventListener("click", async () => {
+    const cameraId = activeCameraId();
+    const roiName = els.roiNameInput.value.trim();
+    const rois = activeRois();
+    if (!cameraId) {
+      alert("Add and activate an RTSP server first.");
+      return;
+    }
+    if (!roiName) {
+      alert("Enter an ROI name.");
+      return;
+    }
+    if (!ROI_NAME_PATTERN.test(roiName)) {
+      alert("ROI names must match ^[A-Za-z0-9_-]{1,32}$.");
+      return;
+    }
+    if (rois[roiName]) {
+      alert("That ROI name already exists.");
+      return;
+    }
+    if (Object.keys(rois).length >= MAX_ROIS_PER_CAMERA) {
+      alert(`At most ${MAX_ROIS_PER_CAMERA} ROIs are supported per RTSP server.`);
+      return;
+    }
+
+    const seedRoi = selectedRoi() ? cloneRoi(selectedRoi()) : defaultRoi();
+    state.config = await fetchJSON("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cameras: {
+          [cameraId]: {
+            analysis: {
+              rois: {
+                [roiName]: seedRoi,
+              },
+            },
+          },
+        },
+      }),
+    });
+    state.selectedRoiName = roiName;
+    state.roiDirty = false;
+    state.roiDraft = null;
+    els.roiNameInput.value = "";
+    renderCameraSelect();
+    renderRoiControls();
+    rebuildChart();
+    drawRoi();
+  });
+
+  els.deleteRoiBtn.addEventListener("click", async () => {
+    const roiName = state.selectedRoiName;
+    if (!activeCameraId() || !roiName) {
+      return;
+    }
+    const confirmed = window.confirm(`Delete ROI "${roiName}"?`);
+    if (!confirmed) {
+      return;
+    }
+
+    state.config = await fetchJSON(`/api/rois/${encodeURIComponent(roiName)}`, {
+      method: "DELETE",
+    });
+    state.roiDirty = false;
+    state.roiDraft = null;
+    ensureSelectedRoi();
+    renderCameraSelect();
+    renderRoiControls();
+    rebuildChart();
+    refreshChart();
+    drawRoi();
+  });
+
   els.saveRoiBtn.addEventListener("click", saveRoi);
   els.preview.addEventListener("load", resizeCanvas);
   window.addEventListener("resize", () => {
@@ -537,6 +779,9 @@ function setupCameraActions() {
     }
     state.metrics = [];
     state.refs = [];
+    state.selectedRoiName = null;
+    state.roiDirty = false;
+    state.roiDraft = null;
     await fetchJSON(`/api/cameras/${encodeURIComponent(cameraId)}/activate`, {
       method: "POST",
     });
@@ -555,6 +800,9 @@ function setupCameraActions() {
     }
     state.metrics = [];
     state.refs = [];
+    state.selectedRoiName = null;
+    state.roiDirty = false;
+    state.roiDraft = null;
     await fetchJSON(`/api/cameras/${encodeURIComponent(cameraId)}`, {
       method: "DELETE",
     });

@@ -53,17 +53,26 @@ class AnalysisLoop:
             if active_camera is None:
                 continue
 
-            scores = self.analyzer.similarities(frame, active_camera.analysis.roi)
-            if not scores:
+            roi_results: dict[str, dict] = {}
+            for roi_name, roi in active_camera.analysis.rois.items():
+                scores = self.analyzer.similarities(frame, roi)
+                if not scores:
+                    continue
+
+                probs, p_none = calibrate(scores, active_camera.states)
+                roi_results[roi_name] = {
+                    "scores": scores,
+                    "probs": probs,
+                    "p_none": p_none,
+                }
+
+            if not roi_results:
                 continue
 
-            probs, p_none = calibrate(scores, active_camera.states)
             item = {
                 "camera_id": cfg.active_camera_id,
                 "ts": time.time(),
-                "scores": scores,
-                "probs": probs,
-                "p_none": p_none,
+                "rois": roi_results,
             }
             self.ring.append(item)
             await self.broadcaster(item)

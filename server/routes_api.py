@@ -7,7 +7,7 @@ from fastapi import APIRouter, Body, File, HTTPException, Query, Request, Upload
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 
-from server.config import validate_state_name
+from server.config import validate_roi_name, validate_state_name
 
 
 router = APIRouter()
@@ -66,6 +66,17 @@ async def delete_camera(request: Request, camera_id: str) -> dict:
     runtime = request.app.state.runtime
     try:
         config = await runtime.delete_camera(camera_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return config.model_dump(mode="json")
+
+
+@router.delete("/rois/{roi_name}")
+async def delete_roi(request: Request, roi_name: str) -> dict:
+    runtime = request.app.state.runtime
+    try:
+        validate_roi_name(roi_name)
+        config = await runtime.delete_roi(roi_name)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return config.model_dump(mode="json")

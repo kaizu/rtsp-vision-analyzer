@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 STATE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 CAMERA_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+ROI_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+MAX_ROIS_PER_CAMERA = 5
 
 
 class RoiConfig(BaseModel):
@@ -22,11 +24,23 @@ class RoiConfig(BaseModel):
     height: int = Field(default=240, ge=1)
 
 
+def default_rois() -> dict[str, RoiConfig]:
+    return {"roi_1": RoiConfig()}
+
+
 class AnalysisConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rate_hz: float = Field(default=3.0, ge=0.1, le=30.0)
-    roi: RoiConfig = Field(default_factory=RoiConfig)
+    rois: dict[str, RoiConfig] = Field(default_factory=default_rois)
+
+    @model_validator(mode="after")
+    def validate_rois(self) -> "AnalysisConfig":
+        if len(self.rois) > MAX_ROIS_PER_CAMERA:
+            raise ValueError(f"at most {MAX_ROIS_PER_CAMERA} ROIs are supported")
+        for roi_name in self.rois:
+            validate_roi_name(roi_name)
+        return self
 
 
 class HistoryConfig(BaseModel):
@@ -107,6 +121,12 @@ def validate_camera_id(camera_id: str) -> str:
     return camera_id
 
 
+def validate_roi_name(roi_name: str) -> str:
+    if not ROI_NAME_RE.fullmatch(roi_name):
+        raise ValueError("roi_name must match ^[A-Za-z0-9_-]{1,32}$")
+    return roi_name
+
+
 def default_state_calibration() -> StateCalibration:
     return StateCalibration()
 
@@ -167,17 +187,22 @@ def dumps_config(config: AppConfig) -> str:
                 "",
                 f"[cameras.{camera_id}.analysis]",
                 f"rate_hz = {_fmt_float(camera.analysis.rate_hz)}",
-                (
-                    "roi = { "
-                    f"x = {camera.analysis.roi.x}, "
-                    f"y = {camera.analysis.roi.y}, "
-                    f"width = {camera.analysis.roi.width}, "
-                    f"height = {camera.analysis.roi.height} "
-                    "}"
-                ),
                 "",
             ]
         )
+
+        for roi_name in sorted(camera.analysis.rois):
+            roi = camera.analysis.rois[roi_name]
+            lines.extend(
+                [
+                    f"[cameras.{camera_id}.analysis.rois.{roi_name}]",
+                    f"x = {roi.x}",
+                    f"y = {roi.y}",
+                    f"width = {roi.width}",
+                    f"height = {roi.height}",
+                    "",
+                ]
+            )
 
         for state_name in sorted(camera.states):
             state = camera.states[state_name]
@@ -227,10 +252,18 @@ def _migrate_legacy_config(data: dict[str, Any]) -> dict[str, Any]:
             migrated["active_camera_id"] = migrated.get("app", {}).get("active_camera_id")
         migrated.pop("app", None)
         migrated.setdefault("cameras", {})
+        for camera in migrated["cameras"].values():
+            analysis = camera.setdefault("analysis", {})
+            if "rois" not in analysis:
+                legacy_roi = analysis.pop("roi", None)
+                analysis["rois"] = {"roi_1": legacy_roi or {}}
         return migrated
 
     if "camera" in data:
         legacy_camera = data.get("camera", {})
+        legacy_analysis = dict(data.get("analysis", {}))
+        legacy_roi = legacy_analysis.pop("roi", {})
+        legacy_analysis["rois"] = {"roi_1": legacy_roi}
         return {
             "active_camera_id": "camera_1",
             "cameras": {
@@ -240,7 +273,7 @@ def _migrate_legacy_config(data: dict[str, Any]) -> dict[str, Any]:
                     "reconnect_max_delay": legacy_camera.get(
                         "reconnect_max_delay", 30.0
                     ),
-                    "analysis": data.get("analysis", {}),
+                    "analysis": legacy_analysis,
                     "states": data.get("states", {}),
                 }
             },

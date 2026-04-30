@@ -57,6 +57,22 @@
           <h2>Live Preview</h2>
           <button id="save-roi-btn" class="secondary">Save ROI</button>
         </div>
+        <div class="reference-actions">
+          <div class="action-card">
+            <label for="roi-select">Selected ROI</label>
+            <div class="row">
+              <select id="roi-select"></select>
+              <button id="delete-roi-btn" class="danger">Delete ROI</button>
+            </div>
+          </div>
+          <div class="action-card">
+            <label for="roi-name-input">Add ROI</label>
+            <div class="row">
+              <input id="roi-name-input" type="text" placeholder="left_panel" />
+              <button id="add-roi-btn">Add ROI</button>
+            </div>
+          </div>
+        </div>
         <div class="preview-shell">
           <img id="preview" src="/preview.mjpg" alt="camera preview" />
           <canvas id="roi-canvas"></canvas>
