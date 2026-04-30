@@ -149,9 +149,21 @@ function chartTimeRange() {
   return [(latestTs - CHART_WINDOW_SECONDS) * 1000, latestTs * 1000];
 }
 
+function knownStateNames() {
+  const names = new Set(state.refs);
+
+  Object.keys(state.config?.states || {}).forEach((name) => names.add(name));
+
+  state.metrics.forEach((item) => {
+    Object.keys(item.probs || {}).forEach((name) => names.add(name));
+    Object.keys(item.scores || {}).forEach((name) => names.add(name));
+  });
+
+  return Array.from(names).sort();
+}
+
 function chartSeriesNames() {
-  const dynamicStates = Object.keys(state.config?.states || {});
-  return [...dynamicStates, "p_none"];
+  return [...knownStateNames(), "p_none"];
 }
 
 function rebuildChart() {
@@ -266,8 +278,7 @@ function renderReferences() {
   els.referenceList.querySelectorAll('button[data-action="delete"]').forEach((button) => {
     button.addEventListener("click", async () => {
       await fetchJSON(`/api/references/${encodeURIComponent(button.dataset.state)}`, { method: "DELETE" });
-      delete state.config.states[button.dataset.state];
-      await refreshReferencesAndHistory();
+      await refreshAppState();
     });
   });
 
@@ -300,6 +311,12 @@ function renderReferences() {
 }
 
 async function refreshReferencesAndHistory() {
+  await loadReferences();
+  await loadHistory();
+}
+
+async function refreshAppState() {
+  await loadConfig();
   await loadReferences();
   await loadHistory();
 }
@@ -362,7 +379,7 @@ function setupReferenceActions() {
     }
     await fetchJSON(`/api/references/${encodeURIComponent(name)}?mode=current`, { method: "POST" });
     els.currentStateName.value = "";
-    await refreshReferencesAndHistory();
+    await refreshAppState();
   });
 
   els.uploadReferenceBtn.addEventListener("click", async () => {
@@ -380,7 +397,7 @@ function setupReferenceActions() {
     });
     els.uploadStateName.value = "";
     els.uploadFile.value = "";
-    await refreshReferencesAndHistory();
+    await refreshAppState();
   });
 }
 
@@ -404,9 +421,7 @@ function connectWebSocket() {
 async function boot() {
   setupRoiEditor();
   setupReferenceActions();
-  await loadConfig();
-  await loadReferences();
-  await loadHistory();
+  await refreshAppState();
   resizeCanvas();
   connectWebSocket();
 }
