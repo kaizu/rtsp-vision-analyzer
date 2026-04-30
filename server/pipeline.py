@@ -59,6 +59,7 @@ class AnalysisLoop:
 
             probs, p_none = calibrate(scores, active_camera.states)
             item = {
+                "camera_id": cfg.active_camera_id,
                 "ts": time.time(),
                 "scores": scores,
                 "probs": probs,

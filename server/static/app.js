@@ -78,6 +78,14 @@ function hasActiveCamera() {
   return activeCamera() !== null;
 }
 
+function isCurrentCameraMetric(item) {
+  const cameraId = activeCameraId();
+  if (!cameraId) {
+    return false;
+  }
+  return item?.camera_id === undefined || item?.camera_id === cameraId;
+}
+
 function naturalToCanvas(roi) {
   const rect = els.preview.getBoundingClientRect();
   const naturalWidth = els.preview.naturalWidth || rect.width || 1;
@@ -187,7 +195,7 @@ async function loadReferences() {
 
 async function loadHistory() {
   const payload = await fetchJSON("/api/history");
-  state.metrics = payload.items || [];
+  state.metrics = (payload.items || []).filter((item) => isCurrentCameraMetric(item));
   pruneMetrics();
   rebuildChart();
   refreshChart();
@@ -618,6 +626,9 @@ function connectWebSocket() {
   state.ws = new WebSocket(`${protocol}//${window.location.host}/ws/metrics`);
   state.ws.onmessage = (event) => {
     const item = JSON.parse(event.data);
+    if (!isCurrentCameraMetric(item)) {
+      return;
+    }
     state.metrics.push(item);
     pruneMetrics();
     refreshChart();
