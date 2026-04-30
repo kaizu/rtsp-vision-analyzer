@@ -1,0 +1,47 @@
+# Realtime Vision Server
+
+RTSP カメラ映像を取り込み、ROI を MobileNetV3-Small で解析し、状態確率を REST / WebSocket / MJPEG と単一ページ UI で提供する PoC です。
+
+## 要件
+
+- Python 3.11 以上
+- `uv`
+- 同一 LAN 上で到達可能な RTSP カメラ
+
+このワークスペースの既定 `python3` は 3.10 系なので、実行時は `uv` で 3.11 以上を使ってください。
+
+## セットアップ
+
+```bash
+uv python install 3.11
+uv venv --python 3.11
+uv sync
+```
+
+## 起動
+
+`config.toml` の `camera.url` は初期値として次を設定済みです。
+
+```toml
+rtsp://10.5.1.130:8554/ipcam231
+```
+
+起動:
+
+```bash
+uv run uvicorn server.main:app --host 0.0.0.0 --port 8000
+```
+
+ブラウザで `http://127.0.0.1:8000/` を開くと、プレビュー、ROI 編集、基準画像管理、時系列チャートを利用できます。
+
+## 主な API
+
+- `GET /api/config`
+- `POST /api/config`
+- `GET /api/references`
+- `POST /api/references/{state_name}?mode=upload|current`
+- `DELETE /api/references/{state_name}`
+- `GET /api/references/{state_name}/image`
+- `GET /api/history`
+- `GET /preview.mjpg`
+- `WS /ws/metrics`

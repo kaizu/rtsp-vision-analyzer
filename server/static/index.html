@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Realtime Vision Server</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.min.css"
+    />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Realtime Vision PoC</p>
+          <h1>RTSP Vision Control Panel</h1>
+          <p class="hero-copy">
+            ライブ映像、ROI、基準画像、状態確率を単一画面で扱います。
+          </p>
+        </div>
+        <div class="status-panel">
+          <div><span>Camera</span><strong id="camera-url">-</strong></div>
+          <div><span>Analysis</span><strong id="analysis-rate">-</strong></div>
+          <div><span>History</span><strong id="history-window">-</strong></div>
+        </div>
+      </header>
+
+      <section class="panel">
+        <div class="section-head">
+          <h2>Live Preview</h2>
+          <button id="save-roi-btn" class="secondary">ROI を保存</button>
+        </div>
+        <div class="preview-shell">
+          <img id="preview" src="/preview.mjpg" alt="camera preview" />
+          <canvas id="roi-canvas"></canvas>
+        </div>
+        <p id="roi-readout" class="muted">ROI: -</p>
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <h2>Reference States</h2>
+        </div>
+        <div class="reference-actions">
+          <div class="action-card">
+            <label for="current-state-name">現フレームから登録</label>
+            <div class="row">
+              <input id="current-state-name" type="text" placeholder="door_open" />
+              <button id="capture-reference-btn">登録</button>
+            </div>
+          </div>
+          <div class="action-card">
+            <label for="upload-state-name">ファイルから登録</label>
+            <div class="row">
+              <input id="upload-state-name" type="text" placeholder="door_closed" />
+              <input id="upload-file" type="file" accept="image/png,image/jpeg" />
+              <button id="upload-reference-btn">アップロード</button>
+            </div>
+          </div>
+        </div>
+        <div id="reference-list" class="reference-list"></div>
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <h2>State Probabilities</h2>
+          <p id="chart-status" class="muted">Waiting for data</p>
+        </div>
+        <div id="chart" class="chart"></div>
+      </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.iife.min.js"></script>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

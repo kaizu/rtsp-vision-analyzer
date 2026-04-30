@@ -1,0 +1,67 @@
+from __future__ import annotations
+
+import asyncio
+import time
+from collections.abc import Callable
+
+import numpy as np
+
+from server.analyzer import Analyzer, calibrate
+from server.config import AppConfig, RoiConfig
+from server.ring import Ring
+
+
+def crop_frame(frame: np.ndarray, roi: RoiConfig) -> np.ndarray | None:
+    height, width = frame.shape[:2]
+    if width <= 0 or height <= 0:
+        return None
+
+    x = max(0, min(int(roi.x), width - 1))
+    y = max(0, min(int(roi.y), height - 1))
+    x2 = max(x + 1, min(int(roi.x + roi.width), width))
+    y2 = max(y + 1, min(int(roi.y + roi.height), height))
+    out = frame[y:y2, x:x2]
+    return out if out.size else None
+
+
+class AnalysisLoop:
+    def __init__(
+        self,
+        camera,
+        analyzer: Analyzer,
+        ring: Ring,
+        broadcaster: Callable[[dict], asyncio.Future | asyncio.Task | None],
+        config_provider: Callable[[], AppConfig],
+    ):
+        self.camera = camera
+        self.analyzer = analyzer
+        self.ring = ring
+        self.broadcaster = broadcaster
+        self.config_provider = config_provider
+
+    async def run(self) -> None:
+        while True:
+            cfg = self.config_provider()
+            await asyncio.sleep(1.0 / max(cfg.analysis.rate_hz, 0.1))
+
+            frame = self.camera.get_latest()
+            if frame is None or not self.analyzer.has_references():
+                continue
+
+            roi_bgr = crop_frame(frame, cfg.analysis.roi)
+            if roi_bgr is None:
+                continue
+
+            scores = self.analyzer.similarities(roi_bgr)
+            if not scores:
+                continue
+
+            probs, p_none = calibrate(scores, cfg.states)
+            item = {
+                "ts": time.time(),
+                "scores": scores,
+                "probs": probs,
+                "p_none": p_none,
+            }
+            self.ring.append(item)
+            await self.broadcaster(item)

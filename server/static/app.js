@@ -1,0 +1,417 @@
+const state = {
+  config: null,
+  refs: [],
+  metrics: [],
+  ws: null,
+  chart: null,
+  roiDraft: null,
+  roiDirty: false,
+};
+
+const COLORS = ["#a13d2d", "#20595d", "#c58f2b", "#7b4f9f", "#2f6f3b", "#6b7280"];
+const CHART_WINDOW_SECONDS = 600;
+
+const els = {
+  preview: document.getElementById("preview"),
+  canvas: document.getElementById("roi-canvas"),
+  roiReadout: document.getElementById("roi-readout"),
+  saveRoiBtn: document.getElementById("save-roi-btn"),
+  currentStateName: document.getElementById("current-state-name"),
+  captureReferenceBtn: document.getElementById("capture-reference-btn"),
+  uploadStateName: document.getElementById("upload-state-name"),
+  uploadFile: document.getElementById("upload-file"),
+  uploadReferenceBtn: document.getElementById("upload-reference-btn"),
+  referenceList: document.getElementById("reference-list"),
+  chart: document.getElementById("chart"),
+  chartStatus: document.getElementById("chart-status"),
+  cameraUrl: document.getElementById("camera-url"),
+  analysisRate: document.getElementById("analysis-rate"),
+  historyWindow: document.getElementById("history-window"),
+};
+
+let drag = null;
+
+async function fetchJSON(url, options = {}) {
+  const response = await fetch(url, options);
+  if (!response.ok) {
+    const detail = await safeDetail(response);
+    throw new Error(detail || `${response.status} ${response.statusText}`);
+  }
+  return response.json();
+}
+
+async function safeDetail(response) {
+  try {
+    const payload = await response.json();
+    return payload.detail || JSON.stringify(payload);
+  } catch {
+    return await response.text();
+  }
+}
+
+function setStatus(message) {
+  els.chartStatus.textContent = message;
+}
+
+function naturalToCanvas(roi) {
+  const rect = els.preview.getBoundingClientRect();
+  const naturalWidth = els.preview.naturalWidth || rect.width || 1;
+  const naturalHeight = els.preview.naturalHeight || rect.height || 1;
+  return {
+    x: (roi.x / naturalWidth) * rect.width,
+    y: (roi.y / naturalHeight) * rect.height,
+    width: (roi.width / naturalWidth) * rect.width,
+    height: (roi.height / naturalHeight) * rect.height,
+  };
+}
+
+function clientToNatural(clientX, clientY) {
+  const rect = els.canvas.getBoundingClientRect();
+  const naturalWidth = els.preview.naturalWidth || rect.width || 1;
+  const naturalHeight = els.preview.naturalHeight || rect.height || 1;
+  return {
+    x: Math.round(((clientX - rect.left) / rect.width) * naturalWidth),
+    y: Math.round(((clientY - rect.top) / rect.height) * naturalHeight),
+  };
+}
+
+function normalizeRoi(start, end) {
+  const x = Math.min(start.x, end.x);
+  const y = Math.min(start.y, end.y);
+  return {
+    x,
+    y,
+    width: Math.max(1, Math.abs(end.x - start.x)),
+    height: Math.max(1, Math.abs(end.y - start.y)),
+  };
+}
+
+function resizeCanvas() {
+  const rect = els.preview.getBoundingClientRect();
+  els.canvas.width = Math.max(1, Math.round(rect.width));
+  els.canvas.height = Math.max(1, Math.round(rect.height));
+  drawRoi();
+}
+
+function drawRoi() {
+  const ctx = els.canvas.getContext("2d");
+  ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
+
+  const roi = state.roiDirty ? state.roiDraft : state.config?.analysis?.roi;
+  if (!roi) {
+    return;
+  }
+
+  const canvasRoi = naturalToCanvas(roi);
+  ctx.fillStyle = "rgba(161, 61, 45, 0.14)";
+  ctx.strokeStyle = state.roiDirty ? "#20595d" : "#a13d2d";
+  ctx.lineWidth = 3;
+  ctx.fillRect(canvasRoi.x, canvasRoi.y, canvasRoi.width, canvasRoi.height);
+  ctx.strokeRect(canvasRoi.x, canvasRoi.y, canvasRoi.width, canvasRoi.height);
+  els.roiReadout.textContent = `ROI: x=${roi.x}, y=${roi.y}, width=${roi.width}, height=${roi.height}`;
+}
+
+async function loadConfig() {
+  state.config = await fetchJSON("/api/config");
+  els.cameraUrl.textContent = state.config.camera.url;
+  els.analysisRate.textContent = `${state.config.analysis.rate_hz.toFixed(1)} Hz`;
+  els.historyWindow.textContent = `${state.config.history.seconds} sec`;
+  drawRoi();
+}
+
+async function loadReferences() {
+  const payload = await fetchJSON("/api/references");
+  state.refs = payload.states;
+  renderReferences();
+  rebuildChart();
+}
+
+async function loadHistory() {
+  const payload = await fetchJSON("/api/history");
+  state.metrics = payload.items || [];
+  pruneMetrics();
+  rebuildChart();
+  refreshChart();
+}
+
+function pruneMetrics() {
+  const latestTs = state.metrics.length
+    ? state.metrics[state.metrics.length - 1].ts
+    : Date.now() / 1000;
+  const minTs = latestTs - CHART_WINDOW_SECONDS;
+  state.metrics = state.metrics.filter((item) => item.ts >= minTs);
+}
+
+function chartTimeRange() {
+  const latestTs = state.metrics.length
+    ? state.metrics[state.metrics.length - 1].ts
+    : Date.now() / 1000;
+  return [(latestTs - CHART_WINDOW_SECONDS) * 1000, latestTs * 1000];
+}
+
+function chartSeriesNames() {
+  const dynamicStates = Object.keys(state.config?.states || {});
+  return [...dynamicStates, "p_none"];
+}
+
+function rebuildChart() {
+  if (!window.uPlot || !state.config) {
+    return;
+  }
+
+  if (state.chart) {
+    state.chart.destroy();
+    state.chart = null;
+  }
+
+  const names = chartSeriesNames();
+  const series = [
+    { label: "time" },
+    ...names.map((name, index) => ({
+      label: name,
+      stroke: COLORS[index % COLORS.length],
+      width: 2,
+      spanGaps: true,
+    })),
+  ];
+
+  state.chart = new uPlot(
+    {
+      width: Math.max(680, els.chart.clientWidth || 680),
+      height: 340,
+      scales: {
+        x: {
+          time: true,
+          range: () => chartTimeRange(),
+        },
+        y: { range: [0, 1] },
+      },
+      axes: [
+        { stroke: "#4b5563" },
+        { stroke: "#4b5563", values: (_u, values) => values.map((v) => v.toFixed(2)) },
+      ],
+      series,
+      legend: { show: true },
+    },
+    buildChartData(),
+    els.chart
+  );
+}
+
+function buildChartData() {
+  const names = chartSeriesNames();
+  const xs = [];
+  const ys = names.map(() => []);
+  for (const item of state.metrics) {
+    xs.push(item.ts * 1000);
+    names.forEach((name, index) => {
+      if (name === "p_none") {
+        ys[index].push(item.p_none ?? null);
+      } else {
+        ys[index].push(item.probs?.[name] ?? null);
+      }
+    });
+  }
+  return [xs, ...ys];
+}
+
+function refreshChart() {
+  if (!state.chart) {
+    rebuildChart();
+  }
+  if (state.chart) {
+    state.chart.setData(buildChartData());
+    state.chart.setScale("x", chartTimeRange());
+  }
+  setStatus(state.metrics.length ? `Latest update: ${new Date(state.metrics[state.metrics.length - 1].ts * 1000).toLocaleTimeString()}` : "Waiting for data");
+}
+
+function renderReferences() {
+  els.referenceList.innerHTML = "";
+
+  if (!state.refs.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "基準画像はまだ登録されていません。";
+    els.referenceList.appendChild(empty);
+    return;
+  }
+
+  for (const name of state.refs) {
+    const calibration = state.config?.states?.[name] || { threshold: 0.85, temperature: 0.05 };
+    const card = document.createElement("article");
+    card.className = "reference-card";
+    card.innerHTML = `
+      <img src="/api/references/${encodeURIComponent(name)}/image?ts=${Date.now()}" alt="${name}" />
+      <div class="reference-meta">
+        <div class="row">
+          <h3>${name}</h3>
+          <button class="danger" data-action="delete" data-state="${name}">削除</button>
+        </div>
+        <div class="slider-row">
+          <span>threshold</span>
+          <input type="range" min="0" max="1" step="0.01" value="${calibration.threshold}" data-field="threshold" data-state="${name}" />
+          <strong>${Number(calibration.threshold).toFixed(2)}</strong>
+        </div>
+        <div class="slider-row">
+          <span>temperature</span>
+          <input type="range" min="0.01" max="0.3" step="0.005" value="${calibration.temperature}" data-field="temperature" data-state="${name}" />
+          <strong>${Number(calibration.temperature).toFixed(3)}</strong>
+        </div>
+      </div>
+    `;
+    els.referenceList.appendChild(card);
+  }
+
+  els.referenceList.querySelectorAll('button[data-action="delete"]').forEach((button) => {
+    button.addEventListener("click", async () => {
+      await fetchJSON(`/api/references/${encodeURIComponent(button.dataset.state)}`, { method: "DELETE" });
+      delete state.config.states[button.dataset.state];
+      await refreshReferencesAndHistory();
+    });
+  });
+
+  els.referenceList.querySelectorAll('input[type="range"]').forEach((input) => {
+    input.addEventListener("input", () => {
+      input.nextElementSibling.textContent = Number(input.value).toFixed(input.dataset.field === "threshold" ? 2 : 3);
+    });
+    input.addEventListener("change", async () => {
+      const stateName = input.dataset.state;
+      const field = input.dataset.field;
+      const numeric = Number(input.value);
+      const current = state.config.states[stateName] || { threshold: 0.85, temperature: 0.05 };
+      const patch = {
+        states: {
+          [stateName]: {
+            threshold: field === "threshold" ? numeric : current.threshold,
+            temperature: field === "temperature" ? numeric : current.temperature,
+          },
+        },
+      };
+      state.config = await fetchJSON("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      rebuildChart();
+      renderReferences();
+    });
+  });
+}
+
+async function refreshReferencesAndHistory() {
+  await loadReferences();
+  await loadHistory();
+}
+
+async function saveRoi() {
+  if (!state.roiDraft) {
+    return;
+  }
+  state.config = await fetchJSON("/api/config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ analysis: { roi: state.roiDraft } }),
+  });
+  state.roiDirty = false;
+  state.roiDraft = null;
+  drawRoi();
+}
+
+function setupRoiEditor() {
+  els.canvas.addEventListener("mousedown", (event) => {
+    drag = { start: clientToNatural(event.clientX, event.clientY) };
+  });
+
+  window.addEventListener("mousemove", (event) => {
+    if (!drag) {
+      return;
+    }
+    const current = clientToNatural(event.clientX, event.clientY);
+    state.roiDraft = normalizeRoi(drag.start, current);
+    state.roiDirty = true;
+    drawRoi();
+  });
+
+  window.addEventListener("mouseup", (event) => {
+    if (!drag) {
+      return;
+    }
+    const end = clientToNatural(event.clientX, event.clientY);
+    state.roiDraft = normalizeRoi(drag.start, end);
+    state.roiDirty = true;
+    drag = null;
+    drawRoi();
+  });
+
+  els.saveRoiBtn.addEventListener("click", saveRoi);
+  els.preview.addEventListener("load", resizeCanvas);
+  window.addEventListener("resize", () => {
+    resizeCanvas();
+    rebuildChart();
+    refreshChart();
+  });
+}
+
+function setupReferenceActions() {
+  els.captureReferenceBtn.addEventListener("click", async () => {
+    const name = els.currentStateName.value.trim();
+    if (!name) {
+      alert("状態名を入力してください。");
+      return;
+    }
+    await fetchJSON(`/api/references/${encodeURIComponent(name)}?mode=current`, { method: "POST" });
+    els.currentStateName.value = "";
+    await refreshReferencesAndHistory();
+  });
+
+  els.uploadReferenceBtn.addEventListener("click", async () => {
+    const name = els.uploadStateName.value.trim();
+    const file = els.uploadFile.files[0];
+    if (!name || !file) {
+      alert("状態名と画像ファイルを指定してください。");
+      return;
+    }
+    const body = new FormData();
+    body.append("file", file);
+    await fetchJSON(`/api/references/${encodeURIComponent(name)}?mode=upload`, {
+      method: "POST",
+      body,
+    });
+    els.uploadStateName.value = "";
+    els.uploadFile.value = "";
+    await refreshReferencesAndHistory();
+  });
+}
+
+function connectWebSocket() {
+  if (state.ws) {
+    state.ws.close();
+  }
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  state.ws = new WebSocket(`${protocol}//${window.location.host}/ws/metrics`);
+  state.ws.onmessage = (event) => {
+    const item = JSON.parse(event.data);
+    state.metrics.push(item);
+    pruneMetrics();
+    refreshChart();
+  };
+  state.ws.onclose = () => {
+    window.setTimeout(connectWebSocket, 1000);
+  };
+}
+
+async function boot() {
+  setupRoiEditor();
+  setupReferenceActions();
+  await loadConfig();
+  await loadReferences();
+  await loadHistory();
+  resizeCanvas();
+  connectWebSocket();
+}
+
+boot().catch((error) => {
+  console.error(error);
+  setStatus(`Error: ${error.message}`);
+});
