@@ -10,6 +10,8 @@ const state = {
 
 const COLORS = ["#a13d2d", "#20595d", "#c58f2b", "#7b4f9f", "#2f6f3b", "#6b7280"];
 const CHART_WINDOW_SECONDS = 600;
+const Y_AXIS_PADDING_RATIO = 0.1;
+const Y_AXIS_MIN_SPAN = 0.05;
 
 const els = {
   preview: document.getElementById("preview"),
@@ -166,6 +168,50 @@ function chartSeriesNames() {
   return [...knownStateNames(), "p_none"];
 }
 
+function yScaleRange(self) {
+  if (!self || !self.data || self.data.length <= 1) {
+    return [0, 1];
+  }
+
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (let seriesIndex = 1; seriesIndex < self.series.length; seriesIndex += 1) {
+    const series = self.series[seriesIndex];
+    if (series.show === false) {
+      continue;
+    }
+
+    const values = self.data[seriesIndex] || [];
+    for (const value of values) {
+      if (value == null || Number.isNaN(value)) {
+        continue;
+      }
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
+  }
+
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return [0, 1];
+  }
+
+  if (min === max) {
+    const halfSpan = Y_AXIS_MIN_SPAN / 2;
+    return [
+      Math.max(0, min - halfSpan),
+      Math.min(1, max + halfSpan),
+    ];
+  }
+
+  const span = Math.max(max - min, Y_AXIS_MIN_SPAN);
+  const padding = span * Y_AXIS_PADDING_RATIO;
+  return [
+    Math.max(0, min - padding),
+    Math.min(1, max + padding),
+  ];
+}
+
 function rebuildChart() {
   if (!window.uPlot || !state.config) {
     return;
@@ -196,7 +242,10 @@ function rebuildChart() {
           time: true,
           range: () => chartTimeRange(),
         },
-        y: { range: [0, 1] },
+        y: {
+          auto: false,
+          range: (self) => yScaleRange(self),
+        },
       },
       axes: [
         { stroke: "#4b5563" },
@@ -204,6 +253,32 @@ function rebuildChart() {
       ],
       series,
       legend: { show: true },
+      hooks: {
+        ready: [
+          (u) => {
+            const legend = u.root.querySelector(".u-legend");
+            if (!legend) {
+              return;
+            }
+
+            legend.querySelectorAll(".u-series").forEach((row, rowIndex) => {
+              const seriesIndex = rowIndex + 1;
+              row.style.cursor = "pointer";
+              row.addEventListener("click", () => {
+                const targetSeries = u.series[seriesIndex];
+                const isShown = targetSeries.show !== false;
+                u.setSeries(seriesIndex, { show: !isShown });
+                u.redraw();
+              });
+            });
+          },
+        ],
+        setSeries: [
+          (u) => {
+            u.setScale("y", yScaleRange(u));
+          },
+        ],
+      },
     },
     buildChartData(),
     els.chart
@@ -234,6 +309,7 @@ function refreshChart() {
   if (state.chart) {
     state.chart.setData(buildChartData());
     state.chart.setScale("x", chartTimeRange());
+    state.chart.setScale("y", yScaleRange(state.chart));
   }
   setStatus(state.metrics.length ? `Latest update: ${new Date(state.metrics[state.metrics.length - 1].ts * 1000).toLocaleTimeString()}` : "Waiting for data");
 }
@@ -244,7 +320,7 @@ function renderReferences() {
   if (!state.refs.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent = "基準画像はまだ登録されていません。";
+    empty.textContent = "No reference images have been registered yet.";
     els.referenceList.appendChild(empty);
     return;
   }
@@ -258,7 +334,7 @@ function renderReferences() {
       <div class="reference-meta">
         <div class="row">
           <h3>${name}</h3>
-          <button class="danger" data-action="delete" data-state="${name}">削除</button>
+          <button class="danger" data-action="delete" data-state="${name}">Delete</button>
         </div>
         <div class="slider-row">
           <span>threshold</span>
@@ -374,7 +450,7 @@ function setupReferenceActions() {
   els.captureReferenceBtn.addEventListener("click", async () => {
     const name = els.currentStateName.value.trim();
     if (!name) {
-      alert("状態名を入力してください。");
+      alert("Enter a state name.");
       return;
     }
     await fetchJSON(`/api/references/${encodeURIComponent(name)}?mode=current`, { method: "POST" });
@@ -386,7 +462,7 @@ function setupReferenceActions() {
     const name = els.uploadStateName.value.trim();
     const file = els.uploadFile.files[0];
     if (!name || !file) {
-      alert("状態名と画像ファイルを指定してください。");
+      alert("Select both a state name and an image file.");
       return;
     }
     const body = new FormData();
