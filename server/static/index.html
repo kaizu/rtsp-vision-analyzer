@@ -21,11 +21,36 @@
           </p>
         </div>
         <div class="status-panel">
-          <div><span>Camera</span><strong id="camera-url">-</strong></div>
+          <div><span>Active Camera</span><strong id="camera-name">-</strong></div>
+          <div><span>RTSP URL</span><strong id="camera-url">-</strong></div>
           <div><span>Analysis</span><strong id="analysis-rate">-</strong></div>
           <div><span>History</span><strong id="history-window">-</strong></div>
         </div>
       </header>
+
+      <section class="panel">
+        <div class="section-head">
+          <h2>RTSP Servers</h2>
+        </div>
+        <div class="reference-actions">
+          <div class="action-card">
+            <label for="camera-select">Active Server</label>
+            <div class="row">
+              <select id="camera-select"></select>
+              <button id="activate-camera-btn" class="secondary">Activate</button>
+              <button id="delete-camera-btn" class="danger">Delete</button>
+            </div>
+          </div>
+          <div class="action-card">
+            <label for="camera-name-input">Add Server</label>
+            <div class="row">
+              <input id="camera-name-input" type="text" placeholder="Lab Camera A" />
+              <input id="camera-url-input" type="text" placeholder="rtsp://10.0.0.10:8554/stream" />
+              <button id="add-camera-btn">Add</button>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <section class="panel">
         <div class="section-head">

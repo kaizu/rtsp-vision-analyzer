@@ -51,7 +51,12 @@ class CameraWorker:
     def _run(self) -> None:
         delay = 1.0
         while not self._stop.is_set():
-            cap = cv2.VideoCapture(self._current_url(), cv2.CAP_FFMPEG)
+            url = self._current_url()
+            if not url:
+                time.sleep(1.0)
+                continue
+
+            cap = cv2.VideoCapture(url, cv2.CAP_FFMPEG)
             if not cap.isOpened():
                 time.sleep(delay)
                 delay = min(delay * 2, self._current_reconnect_delay())

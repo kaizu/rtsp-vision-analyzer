@@ -198,12 +198,17 @@ label {
 }
 
 input[type="text"],
+select,
 input[type="file"] {
   min-height: 42px;
   border: 1px solid rgba(58, 53, 44, 0.18);
   border-radius: 12px;
   padding: 10px 12px;
   background: rgba(255, 255, 255, 0.95);
+}
+
+select {
+  min-width: 220px;
 }
 
 input[type="range"] {

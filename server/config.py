@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 STATE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
+CAMERA_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 
 
 class RoiConfig(BaseModel):
@@ -19,13 +20,6 @@ class RoiConfig(BaseModel):
     y: int = 0
     width: int = Field(default=320, ge=1)
     height: int = Field(default=240, ge=1)
-
-
-class CameraConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    url: str
-    reconnect_max_delay: float = Field(default=30.0, ge=1.0)
 
 
 class AnalysisConfig(BaseModel):
@@ -61,20 +55,43 @@ class StateCalibration(BaseModel):
     temperature: float = Field(default=0.05, gt=0.0, le=1.0)
 
 
-class AppConfig(BaseModel):
+class CameraEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    camera: CameraConfig
+    name: str = Field(min_length=1, max_length=64)
+    url: str = Field(min_length=1)
+    reconnect_max_delay: float = Field(default=30.0, ge=1.0)
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
-    history: HistoryConfig = Field(default_factory=HistoryConfig)
-    preview: PreviewConfig = Field(default_factory=PreviewConfig)
-    server: ServerConfig = Field(default_factory=ServerConfig)
     states: dict[str, StateCalibration] = Field(default_factory=dict)
 
     @model_validator(mode="after")
-    def validate_state_names(self) -> "AppConfig":
+    def validate_state_names(self) -> "CameraEntry":
         for state_name in self.states:
             validate_state_name(state_name)
+        return self
+
+
+class AppConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    active_camera_id: str | None = None
+    cameras: dict[str, CameraEntry] = Field(default_factory=dict)
+    history: HistoryConfig = Field(default_factory=HistoryConfig)
+    preview: PreviewConfig = Field(default_factory=PreviewConfig)
+    server: ServerConfig = Field(default_factory=ServerConfig)
+
+    @model_validator(mode="after")
+    def validate_cameras(self) -> "AppConfig":
+        for camera_id in self.cameras:
+            validate_camera_id(camera_id)
+
+        if self.active_camera_id is not None:
+            validate_camera_id(self.active_camera_id)
+            if self.active_camera_id not in self.cameras:
+                raise ValueError("active_camera_id must reference an existing camera")
+        elif self.cameras:
+            raise ValueError("active_camera_id is required when cameras are configured")
+
         return self
 
 
@@ -84,14 +101,19 @@ def validate_state_name(state_name: str) -> str:
     return state_name
 
 
+def validate_camera_id(camera_id: str) -> str:
+    if not CAMERA_ID_RE.fullmatch(camera_id):
+        raise ValueError("camera_id must match ^[A-Za-z0-9_-]{1,32}$")
+    return camera_id
+
+
 def default_state_calibration() -> StateCalibration:
     return StateCalibration()
 
 
 def load_config(path: Path) -> AppConfig:
-    data = tomllib.loads(path.read_text(encoding="utf-8"))
-    if "states" not in data:
-        data["states"] = {}
+    raw = tomllib.loads(path.read_text(encoding="utf-8"))
+    data = _migrate_legacy_config(raw)
     return AppConfig.model_validate(data)
 
 
@@ -111,29 +133,65 @@ def save_config(path: Path, config: AppConfig) -> None:
 
 
 def history_maxlen(config: AppConfig) -> int:
-    return max(1, int(config.analysis.rate_hz * config.history.seconds * 1.2))
+    active_camera = get_active_camera(config)
+    rate_hz = active_camera.analysis.rate_hz if active_camera is not None else 1.0
+    return max(1, int(rate_hz * config.history.seconds * 1.2))
+
+
+def get_active_camera(config: AppConfig) -> CameraEntry | None:
+    if config.active_camera_id is None:
+        return None
+    return config.cameras.get(config.active_camera_id)
 
 
 def dumps_config(config: AppConfig) -> str:
     lines: list[str] = []
 
+    if config.active_camera_id is not None:
+        lines.extend(
+            [
+                "[app]",
+                f'active_camera_id = "{_escape(config.active_camera_id)}"',
+                "",
+            ]
+        )
+
+    for camera_id in sorted(config.cameras):
+        camera = config.cameras[camera_id]
+        lines.extend(
+            [
+                f"[cameras.{camera_id}]",
+                f'name = "{_escape(camera.name)}"',
+                f'url = "{_escape(camera.url)}"',
+                f"reconnect_max_delay = {_fmt_float(camera.reconnect_max_delay)}",
+                "",
+                f"[cameras.{camera_id}.analysis]",
+                f"rate_hz = {_fmt_float(camera.analysis.rate_hz)}",
+                (
+                    "roi = { "
+                    f"x = {camera.analysis.roi.x}, "
+                    f"y = {camera.analysis.roi.y}, "
+                    f"width = {camera.analysis.roi.width}, "
+                    f"height = {camera.analysis.roi.height} "
+                    "}"
+                ),
+                "",
+            ]
+        )
+
+        for state_name in sorted(camera.states):
+            state = camera.states[state_name]
+            lines.extend(
+                [
+                    f"[cameras.{camera_id}.states.{state_name}]",
+                    f"threshold = {_fmt_float(state.threshold)}",
+                    f"temperature = {_fmt_float(state.temperature)}",
+                    "",
+                ]
+            )
+
     lines.extend(
         [
-            "[camera]",
-            f'url = "{_escape(config.camera.url)}"',
-            f"reconnect_max_delay = {_fmt_float(config.camera.reconnect_max_delay)}",
-            "",
-            "[analysis]",
-            f"rate_hz = {_fmt_float(config.analysis.rate_hz)}",
-            (
-                "roi = { "
-                f"x = {config.analysis.roi.x}, "
-                f"y = {config.analysis.roi.y}, "
-                f"width = {config.analysis.roi.width}, "
-                f"height = {config.analysis.roi.height} "
-                "}"
-            ),
-            "",
             "[history]",
             f"seconds = {config.history.seconds}",
             "",
@@ -147,18 +205,57 @@ def dumps_config(config: AppConfig) -> str:
         ]
     )
 
-    for state_name in sorted(config.states):
-        state = config.states[state_name]
-        lines.extend(
-            [
-                f"[states.{state_name}]",
-                f"threshold = {_fmt_float(state.threshold)}",
-                f"temperature = {_fmt_float(state.temperature)}",
-                "",
-            ]
-        )
-
     return "\n".join(lines).rstrip() + "\n"
+
+
+def build_camera_id(name: str, existing_ids: set[str]) -> str:
+    normalized = re.sub(r"[^A-Za-z0-9_-]+", "_", name.strip()).strip("_").lower()
+    base = normalized[:32] or "camera"
+    candidate = base
+    index = 2
+    while candidate in existing_ids:
+        suffix = f"_{index}"
+        candidate = f"{base[: max(1, 32 - len(suffix))]}{suffix}"
+        index += 1
+    return candidate
+
+
+def _migrate_legacy_config(data: dict[str, Any]) -> dict[str, Any]:
+    if "cameras" in data or "app" in data:
+        migrated = dict(data)
+        if "active_camera_id" not in migrated:
+            migrated["active_camera_id"] = migrated.get("app", {}).get("active_camera_id")
+        migrated.pop("app", None)
+        migrated.setdefault("cameras", {})
+        return migrated
+
+    if "camera" in data:
+        legacy_camera = data.get("camera", {})
+        return {
+            "active_camera_id": "camera_1",
+            "cameras": {
+                "camera_1": {
+                    "name": "Camera 1",
+                    "url": legacy_camera.get("url", ""),
+                    "reconnect_max_delay": legacy_camera.get(
+                        "reconnect_max_delay", 30.0
+                    ),
+                    "analysis": data.get("analysis", {}),
+                    "states": data.get("states", {}),
+                }
+            },
+            "history": data.get("history", {}),
+            "preview": data.get("preview", {}),
+            "server": data.get("server", {}),
+        }
+
+    return {
+        "active_camera_id": None,
+        "cameras": {},
+        "history": data.get("history", {}),
+        "preview": data.get("preview", {}),
+        "server": data.get("server", {}),
+    }
 
 
 def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:

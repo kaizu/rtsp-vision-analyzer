@@ -21,3 +21,7 @@ class Ring:
     def resize(self, maxlen: int) -> None:
         with self._lock:
             self._dq = deque(self._dq, maxlen=maxlen)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._dq.clear()

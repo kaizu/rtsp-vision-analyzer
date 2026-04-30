@@ -7,7 +7,7 @@ from collections.abc import Callable
 import numpy as np
 
 from server.analyzer import Analyzer, calibrate
-from server.config import AppConfig, RoiConfig
+from server.config import AppConfig, RoiConfig, get_active_camera
 from server.ring import Ring
 
 
@@ -42,17 +42,22 @@ class AnalysisLoop:
     async def run(self) -> None:
         while True:
             cfg = self.config_provider()
-            await asyncio.sleep(1.0 / max(cfg.analysis.rate_hz, 0.1))
+            active_camera = get_active_camera(cfg)
+            rate_hz = active_camera.analysis.rate_hz if active_camera is not None else 1.0
+            await asyncio.sleep(1.0 / max(rate_hz, 0.1))
 
             frame = self.camera.get_latest()
             if frame is None or not self.analyzer.has_references():
                 continue
 
-            scores = self.analyzer.similarities(frame, cfg.analysis.roi)
+            if active_camera is None:
+                continue
+
+            scores = self.analyzer.similarities(frame, active_camera.analysis.roi)
             if not scores:
                 continue
 
-            probs, p_none = calibrate(scores, cfg.states)
+            probs, p_none = calibrate(scores, active_camera.states)
             item = {
                 "ts": time.time(),
                 "scores": scores,

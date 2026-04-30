@@ -18,6 +18,12 @@ const els = {
   canvas: document.getElementById("roi-canvas"),
   roiReadout: document.getElementById("roi-readout"),
   saveRoiBtn: document.getElementById("save-roi-btn"),
+  cameraSelect: document.getElementById("camera-select"),
+  activateCameraBtn: document.getElementById("activate-camera-btn"),
+  deleteCameraBtn: document.getElementById("delete-camera-btn"),
+  addCameraBtn: document.getElementById("add-camera-btn"),
+  cameraNameInput: document.getElementById("camera-name-input"),
+  cameraUrlInput: document.getElementById("camera-url-input"),
   currentStateName: document.getElementById("current-state-name"),
   captureReferenceBtn: document.getElementById("capture-reference-btn"),
   uploadStateName: document.getElementById("upload-state-name"),
@@ -26,6 +32,7 @@ const els = {
   referenceList: document.getElementById("reference-list"),
   chart: document.getElementById("chart"),
   chartStatus: document.getElementById("chart-status"),
+  cameraName: document.getElementById("camera-name"),
   cameraUrl: document.getElementById("camera-url"),
   analysisRate: document.getElementById("analysis-rate"),
   historyWindow: document.getElementById("history-window"),
@@ -53,6 +60,22 @@ async function safeDetail(response) {
 
 function setStatus(message) {
   els.chartStatus.textContent = message;
+}
+
+function activeCameraId() {
+  return state.config?.active_camera_id ?? null;
+}
+
+function activeCamera() {
+  const cameraId = activeCameraId();
+  if (!cameraId) {
+    return null;
+  }
+  return state.config?.cameras?.[cameraId] || null;
+}
+
+function hasActiveCamera() {
+  return activeCamera() !== null;
 }
 
 function naturalToCanvas(roi) {
@@ -99,8 +122,9 @@ function drawRoi() {
   const ctx = els.canvas.getContext("2d");
   ctx.clearRect(0, 0, els.canvas.width, els.canvas.height);
 
-  const roi = state.roiDirty ? state.roiDraft : state.config?.analysis?.roi;
+  const roi = state.roiDirty ? state.roiDraft : activeCamera()?.analysis?.roi;
   if (!roi) {
+    els.roiReadout.textContent = "ROI: -";
     return;
   }
 
@@ -113,10 +137,43 @@ function drawRoi() {
   els.roiReadout.textContent = `ROI: x=${roi.x}, y=${roi.y}, width=${roi.width}, height=${roi.height}`;
 }
 
+function renderCameraSelect() {
+  const activeId = activeCameraId();
+  const cameras = state.config?.cameras || {};
+  els.cameraSelect.innerHTML = "";
+
+  const cameraIds = Object.keys(cameras).sort();
+  if (!cameraIds.length) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.textContent = "No RTSP servers configured";
+    els.cameraSelect.appendChild(option);
+    els.cameraSelect.disabled = true;
+    els.activateCameraBtn.disabled = true;
+    els.deleteCameraBtn.disabled = true;
+    return;
+  }
+
+  cameraIds.forEach((cameraId) => {
+    const option = document.createElement("option");
+    option.value = cameraId;
+    option.textContent = cameras[cameraId].name;
+    option.selected = cameraId === activeId;
+    els.cameraSelect.appendChild(option);
+  });
+
+  els.cameraSelect.disabled = false;
+  els.activateCameraBtn.disabled = false;
+  els.deleteCameraBtn.disabled = false;
+}
+
 async function loadConfig() {
   state.config = await fetchJSON("/api/config");
-  els.cameraUrl.textContent = state.config.camera.url;
-  els.analysisRate.textContent = `${state.config.analysis.rate_hz.toFixed(1)} Hz`;
+  renderCameraSelect();
+  const camera = activeCamera();
+  els.cameraName.textContent = camera?.name || "-";
+  els.cameraUrl.textContent = camera?.url || "-";
+  els.analysisRate.textContent = camera ? `${camera.analysis.rate_hz.toFixed(1)} Hz` : "-";
   els.historyWindow.textContent = `${state.config.history.seconds} sec`;
   drawRoi();
 }
@@ -154,7 +211,7 @@ function chartTimeRange() {
 function knownStateNames() {
   const names = new Set(state.refs);
 
-  Object.keys(state.config?.states || {}).forEach((name) => names.add(name));
+  Object.keys(activeCamera()?.states || {}).forEach((name) => names.add(name));
 
   state.metrics.forEach((item) => {
     Object.keys(item.probs || {}).forEach((name) => names.add(name));
@@ -311,7 +368,11 @@ function refreshChart() {
     state.chart.setScale("x", chartTimeRange());
     state.chart.setScale("y", yScaleRange(state.chart));
   }
-  setStatus(state.metrics.length ? `Latest update: ${new Date(state.metrics[state.metrics.length - 1].ts * 1000).toLocaleTimeString()}` : "Waiting for data");
+  setStatus(
+    state.metrics.length
+      ? `Latest update: ${new Date(state.metrics[state.metrics.length - 1].ts * 1000).toLocaleTimeString()}`
+      : "Waiting for data"
+  );
 }
 
 function renderReferences() {
@@ -320,13 +381,15 @@ function renderReferences() {
   if (!state.refs.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent = "No reference images have been registered yet.";
+    empty.textContent = hasActiveCamera()
+      ? "No reference images have been registered yet."
+      : "Add and activate an RTSP server first.";
     els.referenceList.appendChild(empty);
     return;
   }
 
   for (const name of state.refs) {
-    const calibration = state.config?.states?.[name] || { threshold: 0.85, temperature: 0.05 };
+    const calibration = activeCamera()?.states?.[name] || { threshold: 0.85, temperature: 0.05 };
     const card = document.createElement("article");
     card.className = "reference-card";
     card.innerHTML = `
@@ -363,15 +426,23 @@ function renderReferences() {
       input.nextElementSibling.textContent = Number(input.value).toFixed(input.dataset.field === "threshold" ? 2 : 3);
     });
     input.addEventListener("change", async () => {
+      const cameraId = activeCameraId();
       const stateName = input.dataset.state;
       const field = input.dataset.field;
       const numeric = Number(input.value);
-      const current = state.config.states[stateName] || { threshold: 0.85, temperature: 0.05 };
+      if (!cameraId) {
+        return;
+      }
+      const current = activeCamera()?.states?.[stateName] || { threshold: 0.85, temperature: 0.05 };
       const patch = {
-        states: {
-          [stateName]: {
-            threshold: field === "threshold" ? numeric : current.threshold,
-            temperature: field === "temperature" ? numeric : current.temperature,
+        cameras: {
+          [cameraId]: {
+            states: {
+              [stateName]: {
+                threshold: field === "threshold" ? numeric : current.threshold,
+                temperature: field === "temperature" ? numeric : current.temperature,
+              },
+            },
           },
         },
       };
@@ -380,15 +451,11 @@ function renderReferences() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
       });
+      renderCameraSelect();
       rebuildChart();
       renderReferences();
     });
   });
-}
-
-async function refreshReferencesAndHistory() {
-  await loadReferences();
-  await loadHistory();
 }
 
 async function refreshAppState() {
@@ -398,16 +465,24 @@ async function refreshAppState() {
 }
 
 async function saveRoi() {
-  if (!state.roiDraft) {
+  const cameraId = activeCameraId();
+  if (!state.roiDraft || !cameraId) {
     return;
   }
   state.config = await fetchJSON("/api/config", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ analysis: { roi: state.roiDraft } }),
+    body: JSON.stringify({
+      cameras: {
+        [cameraId]: {
+          analysis: { roi: state.roiDraft },
+        },
+      },
+    }),
   });
   state.roiDirty = false;
   state.roiDraft = null;
+  renderCameraSelect();
   drawRoi();
 }
 
@@ -446,8 +521,62 @@ function setupRoiEditor() {
   });
 }
 
+function setupCameraActions() {
+  els.activateCameraBtn.addEventListener("click", async () => {
+    const cameraId = els.cameraSelect.value;
+    if (!cameraId || cameraId === activeCameraId()) {
+      return;
+    }
+    state.metrics = [];
+    state.refs = [];
+    await fetchJSON(`/api/cameras/${encodeURIComponent(cameraId)}/activate`, {
+      method: "POST",
+    });
+    await refreshAppState();
+  });
+
+  els.deleteCameraBtn.addEventListener("click", async () => {
+    const cameraId = els.cameraSelect.value;
+    const camera = state.config?.cameras?.[cameraId];
+    if (!cameraId || !camera) {
+      return;
+    }
+    const confirmed = window.confirm(`Delete RTSP server "${camera.name}" and all its references?`);
+    if (!confirmed) {
+      return;
+    }
+    state.metrics = [];
+    state.refs = [];
+    await fetchJSON(`/api/cameras/${encodeURIComponent(cameraId)}`, {
+      method: "DELETE",
+    });
+    await refreshAppState();
+  });
+
+  els.addCameraBtn.addEventListener("click", async () => {
+    const name = els.cameraNameInput.value.trim();
+    const url = els.cameraUrlInput.value.trim();
+    if (!name || !url) {
+      alert("Enter both a camera name and an RTSP URL.");
+      return;
+    }
+    await fetchJSON("/api/cameras", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, url }),
+    });
+    els.cameraNameInput.value = "";
+    els.cameraUrlInput.value = "";
+    await refreshAppState();
+  });
+}
+
 function setupReferenceActions() {
   els.captureReferenceBtn.addEventListener("click", async () => {
+    if (!hasActiveCamera()) {
+      alert("Add and activate an RTSP server first.");
+      return;
+    }
     const name = els.currentStateName.value.trim();
     if (!name) {
       alert("Enter a state name.");
@@ -459,6 +588,10 @@ function setupReferenceActions() {
   });
 
   els.uploadReferenceBtn.addEventListener("click", async () => {
+    if (!hasActiveCamera()) {
+      alert("Add and activate an RTSP server first.");
+      return;
+    }
     const name = els.uploadStateName.value.trim();
     const file = els.uploadFile.files[0];
     if (!name || !file) {
@@ -496,6 +629,7 @@ function connectWebSocket() {
 
 async function boot() {
   setupRoiEditor();
+  setupCameraActions();
   setupReferenceActions();
   await refreshAppState();
   resizeCanvas();

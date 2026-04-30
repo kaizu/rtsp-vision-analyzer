@@ -34,6 +34,43 @@ async def list_references(request: Request) -> dict:
     return {"states": runtime.list_reference_states()}
 
 
+@router.post("/cameras")
+async def add_camera(request: Request, payload: dict = Body(...)) -> dict:
+    runtime = request.app.state.runtime
+    name = str(payload.get("name", "")).strip()
+    url = str(payload.get("url", "")).strip()
+    reconnect_max_delay = float(payload.get("reconnect_max_delay", 30.0))
+    if not name or not url:
+        raise HTTPException(status_code=400, detail="name and url are required")
+
+    config = await runtime.add_camera(
+        name=name,
+        url=url,
+        reconnect_max_delay=reconnect_max_delay,
+    )
+    return config.model_dump(mode="json")
+
+
+@router.post("/cameras/{camera_id}/activate")
+async def activate_camera(request: Request, camera_id: str) -> dict:
+    runtime = request.app.state.runtime
+    try:
+        config = await runtime.activate_camera(camera_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return config.model_dump(mode="json")
+
+
+@router.delete("/cameras/{camera_id}")
+async def delete_camera(request: Request, camera_id: str) -> dict:
+    runtime = request.app.state.runtime
+    try:
+        config = await runtime.delete_camera(camera_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return config.model_dump(mode="json")
+
+
 @router.get("/references/{state_name}/image")
 async def get_reference_image(request: Request, state_name: str) -> FileResponse:
     runtime = request.app.state.runtime
@@ -42,7 +79,11 @@ async def get_reference_image(request: Request, state_name: str) -> FileResponse
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    image_path = runtime.references_dir / f"{state_name}.png"
+    ref_dir = runtime.active_reference_dir()
+    if ref_dir is None:
+        raise HTTPException(status_code=404, detail="no active camera configured")
+
+    image_path = ref_dir / f"{state_name}.png"
     if not image_path.exists():
         raise HTTPException(status_code=404, detail="reference not found")
     return FileResponse(image_path, media_type="image/png")
@@ -61,6 +102,9 @@ async def upsert_reference(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
+    if runtime.active_camera_id() is None:
+        raise HTTPException(status_code=400, detail="no active camera configured")
+
     if mode == "current":
         frame = runtime.camera.get_latest()
         if frame is None:
@@ -76,7 +120,10 @@ async def upsert_reference(
             raise HTTPException(status_code=400, detail="unsupported image file") from exc
         image_bgr = np.array(pil_image)[:, :, ::-1].copy()
 
-    await runtime.upsert_reference(state_name, image_bgr)
+    try:
+        await runtime.upsert_reference(state_name, image_bgr)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"state": state_name}
 
 
@@ -88,7 +135,10 @@ async def delete_reference(request: Request, state_name: str) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    await runtime.delete_reference(state_name)
+    try:
+        await runtime.delete_reference(state_name)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {"deleted": state_name}
 
 

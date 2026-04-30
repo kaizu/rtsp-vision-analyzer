@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -13,11 +14,15 @@ from server.analyzer import Analyzer
 from server.camera import CameraWorker
 from server.config import (
     AppConfig,
+    CameraEntry,
+    build_camera_id,
     default_state_calibration,
+    get_active_camera,
     history_maxlen,
     load_config,
     merge_config,
     save_config,
+    validate_camera_id,
 )
 from server.pipeline import AnalysisLoop
 from server.ring import Ring
@@ -37,9 +42,13 @@ class AppRuntime:
         self.references_dir.mkdir(parents=True, exist_ok=True)
 
         self.config: AppConfig = load_config(self.config_path)
+        self._migrate_legacy_reference_layout()
+        active_camera = self.active_camera()
         self.camera = CameraWorker(
-            self.config.camera.url,
-            reconnect_max_delay=self.config.camera.reconnect_max_delay,
+            active_camera.url if active_camera is not None else "",
+            reconnect_max_delay=(
+                active_camera.reconnect_max_delay if active_camera is not None else 30.0
+            ),
         )
         self.analyzer = Analyzer()
         self.ring = Ring(history_maxlen(self.config))
@@ -48,7 +57,7 @@ class AppRuntime:
         self._analysis_task: asyncio.Task | None = None
 
     async def start(self) -> None:
-        await asyncio.to_thread(self.analyzer.load_references, self.references_dir)
+        await self._reload_active_references()
         self.camera.start()
         loop = AnalysisLoop(
             camera=self.camera,
@@ -72,56 +81,222 @@ class AppRuntime:
     def get_config(self) -> AppConfig:
         return self.config
 
+    def active_camera(self) -> CameraEntry | None:
+        return get_active_camera(self.config)
+
+    def active_camera_id(self) -> str | None:
+        return self.config.active_camera_id
+
+    def camera_reference_dir(self, camera_id: str) -> Path:
+        return self.references_dir / camera_id
+
+    def active_reference_dir(self) -> Path | None:
+        camera_id = self.active_camera_id()
+        if camera_id is None:
+            return None
+        return self.camera_reference_dir(camera_id)
+
     def list_reference_states(self) -> list[str]:
-        return sorted(path.stem for path in self.references_dir.glob("*.png"))
+        ref_dir = self.active_reference_dir()
+        if ref_dir is None:
+            return []
+        ref_dir.mkdir(parents=True, exist_ok=True)
+        return sorted(path.stem for path in ref_dir.glob("*.png"))
 
     async def update_config(self, patch: dict) -> AppConfig:
         async with self._config_lock:
+            previous = self.config
             new_config = merge_config(self.config, patch)
             save_config(self.config_path, new_config)
-            previous = self.config
             self.config = new_config
             self.ring.resize(history_maxlen(new_config))
-            if previous.analysis.roi != new_config.analysis.roi:
-                self.analyzer.clear_cache()
+            previous_active = get_active_camera(previous)
+            new_active = get_active_camera(new_config)
             if (
-                previous.camera.url != new_config.camera.url
-                or previous.camera.reconnect_max_delay
-                != new_config.camera.reconnect_max_delay
+                previous_active is not None
+                and new_active is not None
+                and previous.active_camera_id == new_config.active_camera_id
+                and previous_active.analysis.roi != new_active.analysis.roi
             ):
-                self.camera.reconfigure(
-                    new_config.camera.url,
-                    new_config.camera.reconnect_max_delay,
-                )
+                self.analyzer.clear_cache()
+        await self._apply_active_camera_change(previous, self.config)
         return new_config
 
+    async def add_camera(
+        self,
+        *,
+        name: str,
+        url: str,
+        reconnect_max_delay: float = 30.0,
+    ) -> AppConfig:
+        async with self._config_lock:
+            current = self.config.model_dump(mode="python")
+            cameras = current.setdefault("cameras", {})
+            camera_id = build_camera_id(name, set(cameras))
+            cameras[camera_id] = {
+                "name": name,
+                "url": url,
+                "reconnect_max_delay": reconnect_max_delay,
+                "analysis": {},
+                "states": {},
+            }
+            if current.get("active_camera_id") is None:
+                current["active_camera_id"] = camera_id
+            previous = self.config
+            self.config = AppConfig.model_validate(current)
+            save_config(self.config_path, self.config)
+            self.ring.resize(history_maxlen(self.config))
+        await self._apply_active_camera_change(previous, self.config)
+        return self.config
+
+    async def activate_camera(self, camera_id: str) -> AppConfig:
+        validate_camera_id(camera_id)
+        async with self._config_lock:
+            if camera_id not in self.config.cameras:
+                raise ValueError("camera_id not found")
+            previous = self.config
+            current = self.config.model_dump(mode="python")
+            current["active_camera_id"] = camera_id
+            self.config = AppConfig.model_validate(current)
+            save_config(self.config_path, self.config)
+            self.ring.resize(history_maxlen(self.config))
+        await self._apply_active_camera_change(previous, self.config)
+        return self.config
+
+    async def delete_camera(self, camera_id: str) -> AppConfig:
+        validate_camera_id(camera_id)
+        async with self._config_lock:
+            if camera_id not in self.config.cameras:
+                raise ValueError("camera_id not found")
+            previous = self.config
+            current = self.config.model_dump(mode="python")
+            current["cameras"].pop(camera_id, None)
+            remaining_ids = sorted(current["cameras"])
+            if current.get("active_camera_id") == camera_id:
+                current["active_camera_id"] = remaining_ids[0] if remaining_ids else None
+            self.config = AppConfig.model_validate(current)
+            save_config(self.config_path, self.config)
+            self.ring.resize(history_maxlen(self.config))
+
+        ref_dir = self.camera_reference_dir(camera_id)
+        if ref_dir.exists():
+            shutil.rmtree(ref_dir)
+
+        await self._apply_active_camera_change(previous, self.config)
+        return self.config
+
     async def upsert_reference(self, state_name: str, image_bgr: np.ndarray) -> None:
-        image_path = self.references_dir / f"{state_name}.png"
+        camera_id = self.active_camera_id()
+        if camera_id is None:
+            raise ValueError("no active camera configured")
+
+        image_dir = self.camera_reference_dir(camera_id)
+        image_dir.mkdir(parents=True, exist_ok=True)
+        image_path = image_dir / f"{state_name}.png"
         image_rgb = image_bgr[:, :, ::-1].copy()
         await asyncio.to_thread(Image.fromarray(image_rgb).save, image_path, "PNG")
         await asyncio.to_thread(self.analyzer.update_reference, state_name, image_bgr)
 
         async with self._config_lock:
-            if state_name not in self.config.states:
+            active_id = self.config.active_camera_id
+            if (
+                active_id is not None
+                and state_name not in self.config.cameras[active_id].states
+            ):
                 updated_states = self.config.model_dump(mode="python")
-                updated_states.setdefault("states", {})[state_name] = (
+                updated_states["cameras"][active_id].setdefault("states", {})[state_name] = (
                     default_state_calibration().model_dump(mode="python")
                 )
                 self.config = AppConfig.model_validate(updated_states)
                 save_config(self.config_path, self.config)
 
     async def delete_reference(self, state_name: str) -> None:
-        image_path = self.references_dir / f"{state_name}.png"
+        ref_dir = self.active_reference_dir()
+        if ref_dir is None:
+            raise ValueError("no active camera configured")
+        image_path = ref_dir / f"{state_name}.png"
         if image_path.exists():
             image_path.unlink()
         await asyncio.to_thread(self.analyzer.remove_reference, state_name)
 
         async with self._config_lock:
-            if state_name in self.config.states:
+            active_id = self.config.active_camera_id
+            if (
+                active_id is not None
+                and state_name in self.config.cameras[active_id].states
+            ):
                 updated = self.config.model_dump(mode="python")
-                updated["states"].pop(state_name, None)
+                updated["cameras"][active_id]["states"].pop(state_name, None)
                 self.config = AppConfig.model_validate(updated)
                 save_config(self.config_path, self.config)
+
+    async def _reload_active_references(self) -> None:
+        ref_dir = self.active_reference_dir()
+        if ref_dir is None:
+            empty_dir = self.references_dir / "_empty"
+            empty_dir.mkdir(parents=True, exist_ok=True)
+            await asyncio.to_thread(self.analyzer.load_references, empty_dir)
+            return
+
+        ref_dir.mkdir(parents=True, exist_ok=True)
+        await asyncio.to_thread(self.analyzer.load_references, ref_dir)
+
+    async def _apply_active_camera_change(
+        self,
+        previous: AppConfig,
+        current: AppConfig,
+    ) -> None:
+        previous_active_id = previous.active_camera_id
+        current_active_id = current.active_camera_id
+        previous_active = get_active_camera(previous)
+        current_active = get_active_camera(current)
+
+        active_changed = previous_active_id != current_active_id
+        roi_changed = (
+            previous_active is not None
+            and current_active is not None
+            and previous_active_id == current_active_id
+            and previous_active.analysis.roi != current_active.analysis.roi
+        )
+
+        if active_changed or roi_changed:
+            self.analyzer.clear_cache()
+
+        if active_changed:
+            self.ring.clear()
+
+        if active_changed or (
+            previous_active is not None
+            and current_active is not None
+            and (
+                previous_active.url != current_active.url
+                or previous_active.reconnect_max_delay
+                != current_active.reconnect_max_delay
+            )
+        ):
+            self.camera.reconfigure(
+                current_active.url if current_active is not None else "",
+                current_active.reconnect_max_delay if current_active is not None else 30.0,
+            )
+
+        if active_changed:
+            await self._reload_active_references()
+
+    def _migrate_legacy_reference_layout(self) -> None:
+        active_id = self.active_camera_id()
+        if active_id is None:
+            return
+
+        legacy_files = sorted(self.references_dir.glob("*.png"))
+        if not legacy_files:
+            return
+
+        target_dir = self.camera_reference_dir(active_id)
+        target_dir.mkdir(parents=True, exist_ok=True)
+        for legacy_file in legacy_files:
+            target_path = target_dir / legacy_file.name
+            if not target_path.exists():
+                legacy_file.replace(target_path)
 
 
 @asynccontextmanager
