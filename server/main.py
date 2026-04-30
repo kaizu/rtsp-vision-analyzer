@@ -82,6 +82,8 @@ class AppRuntime:
             previous = self.config
             self.config = new_config
             self.ring.resize(history_maxlen(new_config))
+            if previous.analysis.roi != new_config.analysis.roi:
+                self.analyzer.clear_cache()
             if (
                 previous.camera.url != new_config.camera.url
                 or previous.camera.reconnect_max_delay

@@ -8,7 +8,6 @@ from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 
 from server.config import validate_state_name
-from server.pipeline import crop_frame
 
 
 router = APIRouter()
@@ -66,10 +65,7 @@ async def upsert_reference(
         frame = runtime.camera.get_latest()
         if frame is None:
             raise HTTPException(status_code=503, detail="camera frame unavailable")
-        roi = crop_frame(frame, runtime.get_config().analysis.roi)
-        if roi is None:
-            raise HTTPException(status_code=400, detail="invalid ROI")
-        image_bgr = roi
+        image_bgr = frame
     else:
         if file is None:
             raise HTTPException(status_code=400, detail="file is required for upload mode")

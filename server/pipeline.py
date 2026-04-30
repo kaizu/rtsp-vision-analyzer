@@ -48,11 +48,7 @@ class AnalysisLoop:
             if frame is None or not self.analyzer.has_references():
                 continue
 
-            roi_bgr = crop_frame(frame, cfg.analysis.roi)
-            if roi_bgr is None:
-                continue
-
-            scores = self.analyzer.similarities(roi_bgr)
+            scores = self.analyzer.similarities(frame, cfg.analysis.roi)
             if not scores:
                 continue
 
