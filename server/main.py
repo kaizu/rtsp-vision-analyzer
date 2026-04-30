@@ -145,8 +145,10 @@ class AppRuntime:
     ) -> AppConfig:
         async with self._config_lock:
             current = self.config.model_dump(mode="python")
+            camera_ids = current.setdefault("camera_ids", [])
             cameras = current.setdefault("cameras", {})
-            camera_id = build_camera_id(name, set(cameras))
+            camera_id = build_camera_id(name, set(camera_ids))
+            camera_ids.append(camera_id)
             cameras[camera_id] = {
                 "name": name,
                 "url": url,
@@ -185,7 +187,12 @@ class AppRuntime:
             previous = self.config
             current = self.config.model_dump(mode="python")
             current["cameras"].pop(camera_id, None)
-            remaining_ids = sorted(current["cameras"])
+            current["camera_ids"] = [
+                existing_id
+                for existing_id in current.get("camera_ids", [])
+                if existing_id != camera_id
+            ]
+            remaining_ids = current["camera_ids"]
             if current.get("active_camera_id") == camera_id:
                 current["active_camera_id"] = remaining_ids[0] if remaining_ids else None
             self.config = AppConfig.model_validate(current)
@@ -324,22 +331,64 @@ class AppRuntime:
 
     def _load_camera_configs(self) -> None:
         current = self.config.model_dump(mode="python")
-        cameras = current.get("cameras", {})
+        cameras: dict[str, dict] = {}
+        camera_ids = list(current.get("camera_ids", []))
+        legacy_cameras = current.get("cameras", {})
 
-        for camera_id, camera_payload in list(cameras.items()):
-            legacy_camera = CameraEntry.model_validate(camera_payload)
+        for camera_id in camera_ids:
+            legacy_payload = legacy_cameras.get(camera_id)
             camera_path = self.camera_config_path(camera_id)
-            camera_data = load_camera_data(camera_path)
             has_existing_file = camera_path.exists()
             if has_existing_file:
-                merged_camera = merge_camera_data(legacy_camera, camera_data)
+                if legacy_payload is not None:
+                    camera_data = self._sanitize_camera_data(load_camera_data(camera_path))
+                    merged_camera = merge_camera_data(
+                        CameraEntry.model_validate(legacy_payload),
+                        camera_data,
+                    )
+                else:
+                    camera_data = self._sanitize_camera_data(load_camera_data(camera_path))
+                    if camera_data.url is None:
+                        raise ValueError(
+                            f"camera config for {camera_id} is missing a valid RTSP url"
+                        )
+                    if camera_data.name is None:
+                        raise ValueError(
+                            f"camera config for {camera_id} is missing a valid camera name"
+                        )
+                    if camera_data.reconnect_max_delay is None:
+                        camera_data = camera_data.model_copy(
+                            update={"reconnect_max_delay": 30.0}
+                        )
+                    merged_camera = CameraEntry(
+                        name=camera_data.name,
+                        url=camera_data.url,
+                        reconnect_max_delay=camera_data.reconnect_max_delay,
+                        analysis=camera_data.analysis,
+                        states=camera_data.states,
+                    )
             else:
+                if legacy_payload is None:
+                    raise ValueError(f"camera config not found for {camera_id}")
+                legacy_camera = CameraEntry.model_validate(legacy_payload)
                 merged_camera = legacy_camera
                 save_camera_data(camera_path, camera_data_from_entry(legacy_camera))
             cameras[camera_id] = merged_camera.model_dump(mode="python")
 
+        current["camera_ids"] = camera_ids
+        current["cameras"] = cameras
         self.config = AppConfig.model_validate(current)
         self._persist_configs()
+
+    def _sanitize_camera_data(self, camera_data: CameraDataConfig) -> CameraDataConfig:
+        update: dict[str, object] = {}
+        if camera_data.url == "rtsp://placeholder":
+            update["url"] = None
+        if camera_data.name == "Camera":
+            update["name"] = None
+        if not update:
+            return camera_data
+        return camera_data.model_copy(update=update)
 
     def _migrate_legacy_storage(self) -> None:
         if self.legacy_references_dir.exists():

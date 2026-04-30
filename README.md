@@ -20,7 +20,7 @@ uv sync
 
 ## 起動
 
-ルートの `config.toml` には RTSP サーバー一覧、アクティブサーバー、履歴長、プレビュー FPS、HTTP サーバー設定などの全体設定を保存します。
+ルートの `config.toml` には `active_camera_id`、`camera_ids`、履歴長、プレビュー FPS、HTTP サーバー設定などの全体設定を保存します。
 
 各 RTSP サーバー固有の設定と基準画像は `camera_data/<camera_id>/` に保存されます。
 

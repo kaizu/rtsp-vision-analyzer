@@ -88,6 +88,9 @@ class CameraEntry(BaseModel):
 class CameraDataConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    name: str | None = Field(default=None, min_length=1, max_length=64)
+    url: str | None = Field(default=None, min_length=1)
+    reconnect_max_delay: float | None = Field(default=None, ge=1.0)
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
     states: dict[str, StateCalibration] = Field(default_factory=dict)
 
@@ -102,6 +105,7 @@ class AppConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     active_camera_id: str | None = None
+    camera_ids: list[str] = Field(default_factory=list)
     cameras: dict[str, CameraEntry] = Field(default_factory=dict)
     history: HistoryConfig = Field(default_factory=HistoryConfig)
     preview: PreviewConfig = Field(default_factory=PreviewConfig)
@@ -109,14 +113,20 @@ class AppConfig(BaseModel):
 
     @model_validator(mode="after")
     def validate_cameras(self) -> "AppConfig":
+        for camera_id in self.camera_ids:
+            validate_camera_id(camera_id)
+
+        if len(set(self.camera_ids)) != len(self.camera_ids):
+            raise ValueError("camera_ids must be unique")
+
         for camera_id in self.cameras:
             validate_camera_id(camera_id)
 
         if self.active_camera_id is not None:
             validate_camera_id(self.active_camera_id)
-            if self.active_camera_id not in self.cameras:
+            if self.active_camera_id not in self.camera_ids:
                 raise ValueError("active_camera_id must reference an existing camera")
-        elif self.cameras:
+        elif self.camera_ids:
             raise ValueError("active_camera_id is required when cameras are configured")
 
         return self
@@ -184,6 +194,9 @@ def save_camera_data(path: Path, config: CameraDataConfig) -> None:
 
 def camera_data_from_entry(camera: CameraEntry) -> CameraDataConfig:
     return CameraDataConfig(
+        name=camera.name,
+        url=camera.url,
+        reconnect_max_delay=camera.reconnect_max_delay,
         analysis=AnalysisConfig.model_validate(camera.analysis.model_dump(mode="python")),
         states={
             name: StateCalibration.model_validate(state.model_dump(mode="python"))
@@ -194,6 +207,13 @@ def camera_data_from_entry(camera: CameraEntry) -> CameraDataConfig:
 
 def merge_camera_data(camera: CameraEntry, data: CameraDataConfig) -> CameraEntry:
     merged = camera.model_dump(mode="python")
+    merged["name"] = data.name if data.name is not None else camera.name
+    merged["url"] = data.url if data.url is not None else camera.url
+    merged["reconnect_max_delay"] = (
+        data.reconnect_max_delay
+        if data.reconnect_max_delay is not None
+        else camera.reconnect_max_delay
+    )
     merged["analysis"] = data.analysis.model_dump(mode="python")
     merged["states"] = {
         name: state.model_dump(mode="python") for name, state in data.states.items()
@@ -221,18 +241,15 @@ def dumps_config(config: AppConfig) -> str:
             [
                 "[app]",
                 f'active_camera_id = "{_escape(config.active_camera_id)}"',
+                f"camera_ids = [{', '.join(f'\"{_escape(camera_id)}\"' for camera_id in config.camera_ids)}]",
                 "",
             ]
         )
-
-    for camera_id in sorted(config.cameras):
-        camera = config.cameras[camera_id]
+    elif config.camera_ids:
         lines.extend(
             [
-                f"[cameras.{camera_id}]",
-                f'name = "{_escape(camera.name)}"',
-                f'url = "{_escape(camera.url)}"',
-                f"reconnect_max_delay = {_fmt_float(camera.reconnect_max_delay)}",
+                "[app]",
+                f"camera_ids = [{', '.join(f'\"{_escape(camera_id)}\"' for camera_id in config.camera_ids)}]",
                 "",
             ]
         )
@@ -257,6 +274,20 @@ def dumps_config(config: AppConfig) -> str:
 
 def dumps_camera_data(config: CameraDataConfig) -> str:
     lines = [
+        *(
+            [
+                f'name = "{_escape(config.name)}"',
+                f'url = "{_escape(config.url)}"',
+                f"reconnect_max_delay = {_fmt_float(config.reconnect_max_delay)}",
+                "",
+            ]
+            if (
+                config.name is not None
+                and config.url is not None
+                and config.reconnect_max_delay is not None
+            )
+            else []
+        ),
         "[analysis]",
         f"rate_hz = {_fmt_float(config.analysis.rate_hz)}",
         "",
@@ -304,8 +335,11 @@ def build_camera_id(name: str, existing_ids: set[str]) -> str:
 def _migrate_legacy_config(data: dict[str, Any]) -> dict[str, Any]:
     if "cameras" in data or "app" in data:
         migrated = dict(data)
+        app = migrated.get("app", {})
         if "active_camera_id" not in migrated:
-            migrated["active_camera_id"] = migrated.get("app", {}).get("active_camera_id")
+            migrated["active_camera_id"] = app.get("active_camera_id")
+        if "camera_ids" not in migrated:
+            migrated["camera_ids"] = app.get("camera_ids", sorted(migrated.get("cameras", {})))
         migrated.pop("app", None)
         migrated.setdefault("cameras", {})
         for camera in migrated["cameras"].values():
@@ -322,6 +356,7 @@ def _migrate_legacy_config(data: dict[str, Any]) -> dict[str, Any]:
         legacy_analysis["rois"] = {"roi_1": legacy_roi}
         return {
             "active_camera_id": "camera_1",
+            "camera_ids": ["camera_1"],
             "cameras": {
                 "camera_1": {
                     "name": "Camera 1",
@@ -340,6 +375,7 @@ def _migrate_legacy_config(data: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "active_camera_id": None,
+        "camera_ids": [],
         "cameras": {},
         "history": data.get("history", {}),
         "preview": data.get("preview", {}),
