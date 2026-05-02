@@ -1,20 +1,27 @@
 from __future__ import annotations
 
+import logging
 import math
 from pathlib import Path
 from threading import RLock
 
 import numpy as np
+logger = logging.getLogger("uvicorn.error")
+
+logger.info("Importing torch for state estimation.")
 import torch
 from PIL import Image
+logger.info("Importing torchvision MobileNetV3 components for state estimation.")
 from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
+logger.info("Importing torchvision transforms for state estimation.")
 from torchvision.transforms import v2
 
-from server.config import RoiConfig, StateCalibration
+from state_estimation_server.server.config import RoiConfig, StateCalibration
 
 
 class Analyzer:
     def __init__(self):
+        logger.info("Loading MobileNetV3-Small model weights for state estimation.")
         weights = MobileNet_V3_Small_Weights.DEFAULT
         net = mobilenet_v3_small(weights=weights)
         net.classifier = torch.nn.Identity()
@@ -30,6 +37,7 @@ class Analyzer:
                 ),
             ]
         )
+        logger.info("MobileNetV3-Small model is ready.")
         self._lock = RLock()
         self.reference_images: dict[str, np.ndarray] = {}
         self.reference_embeddings: dict[tuple, torch.Tensor] = {}

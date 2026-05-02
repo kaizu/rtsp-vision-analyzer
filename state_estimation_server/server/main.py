@@ -7,12 +7,12 @@ from pathlib import Path
 
 import numpy as np
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from PIL import Image
 
-from server.analyzer import Analyzer
-from server.camera import CameraWorker
-from server.config import (
+from state_estimation_server.server.analyzer import Analyzer
+from state_estimation_server.server.camera import CameraWorker
+from state_estimation_server.server.config import (
     AppConfig,
     CameraEntry,
     build_camera_id,
@@ -29,11 +29,11 @@ from server.config import (
     validate_camera_id,
     validate_roi_name,
 )
-from server.pipeline import AnalysisLoop
-from server.ring import Ring
-from server.routes_api import router as api_router
-from server.routes_preview import router as preview_router
-from server.routes_ws import MetricsBroadcaster, router as ws_router
+from state_estimation_server.server.pipeline import AnalysisLoop
+from state_estimation_server.server.ring import Ring
+from state_estimation_server.server.routes_api import router as api_router
+from state_estimation_server.server.routes_preview import router as preview_router
+from state_estimation_server.server.routes_ws import MetricsBroadcaster, router as ws_router
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -42,7 +42,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 class AppRuntime:
     def __init__(self, base_dir: Path):
         self.base_dir = base_dir
-        self.config_path = base_dir / "config.toml"
+        self.config_path = base_dir / "app.toml"
         self.camera_data_root = base_dir / "camera_data"
         self.legacy_references_dir = base_dir / "references"
         self.camera_data_root.mkdir(parents=True, exist_ok=True)
@@ -439,4 +439,21 @@ app = FastAPI(title="Realtime Vision Server", lifespan=lifespan)
 app.include_router(api_router, prefix="/api")
 app.include_router(ws_router)
 app.include_router(preview_router)
-app.mount("/", StaticFiles(directory=BASE_DIR / "server" / "static", html=True), name="static")
+
+
+@app.get("/", include_in_schema=False)
+async def index() -> FileResponse:
+    return FileResponse(BASE_DIR / "server" / "static" / "index.html")
+
+
+@app.get("/app.js", include_in_schema=False)
+async def app_js() -> FileResponse:
+    return FileResponse(
+        BASE_DIR / "server" / "static" / "app.js",
+        media_type="application/javascript",
+    )
+
+
+@app.get("/style.css", include_in_schema=False)
+async def style_css() -> FileResponse:
+    return FileResponse(BASE_DIR / "server" / "static" / "style.css", media_type="text/css")

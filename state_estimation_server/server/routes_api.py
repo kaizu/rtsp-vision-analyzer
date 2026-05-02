@@ -7,7 +7,7 @@ from fastapi import APIRouter, Body, File, HTTPException, Query, Request, Upload
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 
-from server.config import validate_roi_name, validate_state_name
+from state_estimation_server.server.config import validate_roi_name, validate_state_name
 
 
 router = APIRouter()

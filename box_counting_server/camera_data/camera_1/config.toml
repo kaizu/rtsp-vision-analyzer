@@ -1,0 +1,21 @@
+[camera]
+url = "rtsp://10.5.1.130:8554/ipcam138"
+reconnect_max_delay = 30
+
+[analysis]
+rate_hz = 1
+roi = { x = 216, y = 4, width = 1232, height = 385 }
+match_threshold = 0.5
+nms_iou_threshold = 0.5
+scales = [0.8, 0.9, 1, 1.1, 1.2]
+
+[history]
+seconds = 3600
+
+[preview]
+fps = 10
+
+[undistort]
+enabled = true
+k1 = -0.3
+fx_scale = 0.7
