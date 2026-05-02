@@ -54,3 +54,15 @@ uv run uvicorn server.main:app --host 0.0.0.0 --port 8000
 - `GET /api/history`
 - `GET /preview.mjpg`
 - `WS /ws/metrics`
+
+## Box Counting App
+
+同じレポジトリ内に、テンプレートマッチングで箱数を数える別アプリを追加しています。
+
+- 設定: `box_counting_server/app.toml`
+- カメラ別データ: `box_counting_server/camera_data/<camera_id>/`
+- 起動:
+
+```bash
+uv run uvicorn box_counting_server.server.main:app --host 0.0.0.0 --port 8001
+```

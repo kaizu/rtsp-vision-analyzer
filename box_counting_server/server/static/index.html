@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Box Counting Server</title>
+    <link
+      rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.min.css"
+    />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Box Counting PoC</p>
+          <h1>Realtime Box Counter</h1>
+          <p class="hero-copy">
+            Detect repeated boxes in a configurable ROI and stream the live count.
+          </p>
+        </div>
+        <div class="status-panel">
+          <div><span>Camera</span><strong id="camera-id">camera_1</strong></div>
+          <div><span>RTSP URL</span><strong id="camera-url">-</strong></div>
+          <div><span>Analysis</span><strong id="analysis-rate">-</strong></div>
+          <div><span>History</span><strong id="history-window">-</strong></div>
+        </div>
+      </header>
+
+      <section id="template-banner" class="banner hidden">
+        Template not registered. Use "Select Template" or upload a template image.
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <h2>Live Preview</h2>
+          <div class="button-row">
+            <button id="select-roi-btn" class="secondary">Edit ROI</button>
+            <button id="save-roi-btn" class="secondary">Save ROI</button>
+            <button id="select-template-btn">Select Template</button>
+            <button id="save-template-btn">Save Template Selection</button>
+          </div>
+        </div>
+        <div class="preview-shell">
+          <img id="preview" alt="camera preview" />
+          <canvas id="overlay-canvas"></canvas>
+          <canvas id="roi-canvas"></canvas>
+        </div>
+        <p id="selection-readout" class="muted">Selection: -</p>
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <h2>Template</h2>
+        </div>
+        <div class="reference-actions">
+          <div class="action-card">
+            <label for="upload-file">Upload Template</label>
+            <div class="row">
+              <input id="upload-file" type="file" accept="image/png,image/jpeg" />
+              <button id="upload-template-btn">Upload</button>
+            </div>
+          </div>
+          <div class="action-card">
+            <label>Current Template</label>
+            <div class="row">
+              <button id="delete-template-btn" class="danger">Delete Template</button>
+            </div>
+          </div>
+        </div>
+        <div class="template-preview">
+          <img id="template-image" alt="template preview" />
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="section-head">
+          <h2>Count History</h2>
+          <p id="chart-status" class="muted">Waiting for data</p>
+        </div>
+        <div id="chart" class="chart"></div>
+      </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/uplot@1.6.31/dist/uPlot.iife.min.js"></script>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

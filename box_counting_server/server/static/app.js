@@ -1,0 +1,429 @@
+const CAMERA_ID = "camera_1";
+const CHART_WINDOW_SECONDS = 600;
+const Y_AXIS_PADDING = 1;
+
+const state = {
+  config: null,
+  metrics: [],
+  ws: null,
+  chart: null,
+  selectionMode: "roi",
+  selectionDraft: null,
+  selectionDirty: false,
+  detections: [],
+  templateExists: false,
+};
+
+const els = {
+  preview: document.getElementById("preview"),
+  roiCanvas: document.getElementById("roi-canvas"),
+  overlayCanvas: document.getElementById("overlay-canvas"),
+  selectionReadout: document.getElementById("selection-readout"),
+  selectRoiBtn: document.getElementById("select-roi-btn"),
+  saveRoiBtn: document.getElementById("save-roi-btn"),
+  selectTemplateBtn: document.getElementById("select-template-btn"),
+  saveTemplateBtn: document.getElementById("save-template-btn"),
+  uploadFile: document.getElementById("upload-file"),
+  uploadTemplateBtn: document.getElementById("upload-template-btn"),
+  deleteTemplateBtn: document.getElementById("delete-template-btn"),
+  templateBanner: document.getElementById("template-banner"),
+  templateImage: document.getElementById("template-image"),
+  chart: document.getElementById("chart"),
+  chartStatus: document.getElementById("chart-status"),
+  cameraId: document.getElementById("camera-id"),
+  cameraUrl: document.getElementById("camera-url"),
+  analysisRate: document.getElementById("analysis-rate"),
+  historyWindow: document.getElementById("history-window"),
+};
+
+let drag = null;
+
+function cameraApi(path) {
+  return `/api/cameras/${encodeURIComponent(CAMERA_ID)}${path}`;
+}
+
+async function fetchJSON(url, options = {}) {
+  const response = await fetch(url, options);
+  if (!response.ok) {
+    const detail = await safeDetail(response);
+    throw new Error(detail || `${response.status} ${response.statusText}`);
+  }
+  return response.json();
+}
+
+async function safeDetail(response) {
+  try {
+    const payload = await response.json();
+    return payload.detail || JSON.stringify(payload);
+  } catch {
+    return await response.text();
+  }
+}
+
+function currentRoi() {
+  return state.config?.analysis?.roi || null;
+}
+
+function effectiveSelection() {
+  if (state.selectionDirty && state.selectionDraft) {
+    return state.selectionDraft;
+  }
+  if (state.selectionMode === "roi") {
+    return currentRoi();
+  }
+  return null;
+}
+
+function naturalToCanvas(rect) {
+  const bounds = els.preview.getBoundingClientRect();
+  const naturalWidth = els.preview.naturalWidth || bounds.width || 1;
+  const naturalHeight = els.preview.naturalHeight || bounds.height || 1;
+  return {
+    x: (rect.x / naturalWidth) * bounds.width,
+    y: (rect.y / naturalHeight) * bounds.height,
+    width: (rect.width / naturalWidth) * bounds.width,
+    height: (rect.height / naturalHeight) * bounds.height,
+  };
+}
+
+function clientToNatural(clientX, clientY) {
+  const bounds = els.roiCanvas.getBoundingClientRect();
+  const naturalWidth = els.preview.naturalWidth || bounds.width || 1;
+  const naturalHeight = els.preview.naturalHeight || bounds.height || 1;
+  return {
+    x: Math.round(((clientX - bounds.left) / bounds.width) * naturalWidth),
+    y: Math.round(((clientY - bounds.top) / bounds.height) * naturalHeight),
+  };
+}
+
+function normalizeRect(start, end) {
+  const x = Math.min(start.x, end.x);
+  const y = Math.min(start.y, end.y);
+  return {
+    x,
+    y,
+    width: Math.max(1, Math.abs(end.x - start.x)),
+    height: Math.max(1, Math.abs(end.y - start.y)),
+  };
+}
+
+function resizeCanvases() {
+  const bounds = els.preview.getBoundingClientRect();
+  const width = Math.max(1, Math.round(bounds.width));
+  const height = Math.max(1, Math.round(bounds.height));
+  els.roiCanvas.width = width;
+  els.roiCanvas.height = height;
+  els.overlayCanvas.width = width;
+  els.overlayCanvas.height = height;
+  drawSelection();
+  drawDetections();
+}
+
+function drawSelection() {
+  const ctx = els.roiCanvas.getContext("2d");
+  ctx.clearRect(0, 0, els.roiCanvas.width, els.roiCanvas.height);
+
+  const rect = effectiveSelection();
+  if (!rect) {
+    els.selectionReadout.textContent = "Selection: -";
+    return;
+  }
+
+  const canvasRect = naturalToCanvas(rect);
+  const isTemplateMode = state.selectionMode === "template";
+  ctx.fillStyle = isTemplateMode ? "rgba(196, 113, 57, 0.18)" : "rgba(35, 89, 90, 0.18)";
+  ctx.strokeStyle = isTemplateMode ? "#bb6c3f" : "#23595a";
+  ctx.lineWidth = 3;
+  ctx.fillRect(canvasRect.x, canvasRect.y, canvasRect.width, canvasRect.height);
+  ctx.strokeRect(canvasRect.x, canvasRect.y, canvasRect.width, canvasRect.height);
+
+  const label = isTemplateMode ? "Template" : "ROI";
+  const suffix = state.selectionDirty ? " (unsaved)" : "";
+  els.selectionReadout.textContent =
+    `${label}: x=${rect.x}, y=${rect.y}, width=${rect.width}, height=${rect.height}${suffix}`;
+}
+
+function drawDetections() {
+  const ctx = els.overlayCanvas.getContext("2d");
+  ctx.clearRect(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
+
+  ctx.strokeStyle = "rgba(0, 255, 0, 0.6)";
+  ctx.lineWidth = 2;
+  for (const detection of state.detections) {
+    const canvasRect = naturalToCanvas({
+      x: detection.x,
+      y: detection.y,
+      width: detection.w,
+      height: detection.h,
+    });
+    ctx.strokeRect(canvasRect.x, canvasRect.y, canvasRect.width, canvasRect.height);
+  }
+}
+
+async function loadConfig() {
+  state.config = await fetchJSON(cameraApi("/config"));
+  els.cameraId.textContent = CAMERA_ID;
+  els.cameraUrl.textContent = state.config.camera.url;
+  els.analysisRate.textContent = `${state.config.analysis.rate_hz.toFixed(1)} Hz`;
+  els.historyWindow.textContent = `${state.config.history.seconds} sec`;
+  drawSelection();
+}
+
+async function loadHistory() {
+  const payload = await fetchJSON(cameraApi("/history"));
+  state.metrics = payload.items || [];
+  pruneMetrics();
+  rebuildChart();
+  refreshChart();
+}
+
+async function refreshTemplateStatus() {
+  const response = await fetch(`${cameraApi("/template/image")}?ts=${Date.now()}`);
+  if (response.ok) {
+    state.templateExists = true;
+    els.templateImage.src = `${cameraApi("/template/image")}?ts=${Date.now()}`;
+    els.templateImage.hidden = false;
+    els.templateBanner.classList.add("hidden");
+  } else {
+    state.templateExists = false;
+    els.templateImage.removeAttribute("src");
+    els.templateImage.hidden = true;
+    els.templateBanner.classList.remove("hidden");
+  }
+}
+
+function pruneMetrics() {
+  const latestTs = state.metrics.length
+    ? state.metrics[state.metrics.length - 1].ts
+    : Date.now() / 1000;
+  const minTs = latestTs - CHART_WINDOW_SECONDS;
+  state.metrics = state.metrics.filter((item) => item.ts >= minTs);
+}
+
+function chartTimeRange() {
+  const latestTs = state.metrics.length
+    ? state.metrics[state.metrics.length - 1].ts
+    : Date.now() / 1000;
+  return [(latestTs - CHART_WINDOW_SECONDS) * 1000, latestTs * 1000];
+}
+
+function yScaleRange(self) {
+  const values = self?.data?.[1] || [];
+  const finite = values.filter((value) => value != null && !Number.isNaN(value));
+  if (!finite.length) {
+    return [0, 1];
+  }
+  const min = Math.min(...finite);
+  const max = Math.max(...finite);
+  return [Math.max(0, min - Y_AXIS_PADDING), max + Y_AXIS_PADDING];
+}
+
+function buildChartData() {
+  return [
+    state.metrics.map((item) => item.ts * 1000),
+    state.metrics.map((item) => item.count),
+  ];
+}
+
+function rebuildChart() {
+  if (!window.uPlot) {
+    return;
+  }
+  if (state.chart) {
+    state.chart.destroy();
+    state.chart = null;
+  }
+
+  state.chart = new uPlot(
+    {
+      width: Math.max(680, els.chart.clientWidth || 680),
+      height: 340,
+      scales: {
+        x: { time: true, range: () => chartTimeRange() },
+        y: { auto: false, range: (self) => yScaleRange(self) },
+      },
+      axes: [
+        { stroke: "#4b5563" },
+        { stroke: "#4b5563" },
+      ],
+      series: [
+        { label: "time" },
+        { label: "count", stroke: "#23595a", width: 2, spanGaps: true },
+      ],
+    },
+    buildChartData(),
+    els.chart
+  );
+}
+
+function refreshChart() {
+  if (!state.chart) {
+    rebuildChart();
+  }
+  if (state.chart) {
+    state.chart.setData(buildChartData());
+    state.chart.setScale("x", chartTimeRange());
+    state.chart.setScale("y", yScaleRange(state.chart));
+  }
+  els.chartStatus.textContent = state.metrics.length
+    ? `Latest count: ${state.metrics[state.metrics.length - 1].count}`
+    : "Waiting for data";
+}
+
+async function saveRoi() {
+  if (!state.selectionDraft) {
+    return;
+  }
+  state.config = await fetchJSON(cameraApi("/config"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ analysis: { roi: state.selectionDraft } }),
+  });
+  state.selectionDirty = false;
+  state.selectionDraft = null;
+  drawSelection();
+}
+
+async function saveTemplateSelection() {
+  if (!state.selectionDraft) {
+    return;
+  }
+  if (state.templateExists) {
+    const confirmed = window.confirm("Overwrite the existing template?");
+    if (!confirmed) {
+      return;
+    }
+  }
+  await fetchJSON(`${cameraApi("/template")}?mode=current`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(state.selectionDraft),
+  });
+  state.selectionDirty = false;
+  state.selectionDraft = null;
+  await refreshTemplateStatus();
+  drawSelection();
+}
+
+function connectWebSocket() {
+  if (state.ws) {
+    state.ws.close();
+  }
+  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  state.ws = new WebSocket(
+    `${protocol}//${window.location.host}/api/cameras/${encodeURIComponent(CAMERA_ID)}/ws/metrics`
+  );
+  state.ws.onmessage = (event) => {
+    const payload = JSON.parse(event.data);
+    state.detections = payload.detections || [];
+    drawDetections();
+    state.metrics.push({ ts: payload.ts, count: payload.count });
+    pruneMetrics();
+    refreshChart();
+  };
+  state.ws.onclose = () => {
+    window.setTimeout(connectWebSocket, 1000);
+  };
+}
+
+function setupSelectionEditor() {
+  els.roiCanvas.addEventListener("mousedown", (event) => {
+    drag = { start: clientToNatural(event.clientX, event.clientY) };
+  });
+
+  window.addEventListener("mousemove", (event) => {
+    if (!drag) {
+      return;
+    }
+    state.selectionDraft = normalizeRect(
+      drag.start,
+      clientToNatural(event.clientX, event.clientY)
+    );
+    state.selectionDirty = true;
+    drawSelection();
+  });
+
+  window.addEventListener("mouseup", (event) => {
+    if (!drag) {
+      return;
+    }
+    state.selectionDraft = normalizeRect(
+      drag.start,
+      clientToNatural(event.clientX, event.clientY)
+    );
+    state.selectionDirty = true;
+    drag = null;
+    drawSelection();
+  });
+
+  els.selectRoiBtn.addEventListener("click", () => {
+    state.selectionMode = "roi";
+    state.selectionDirty = false;
+    state.selectionDraft = null;
+    drawSelection();
+  });
+
+  els.selectTemplateBtn.addEventListener("click", () => {
+    state.selectionMode = "template";
+    state.selectionDirty = false;
+    state.selectionDraft = null;
+    drawSelection();
+  });
+
+  els.saveRoiBtn.addEventListener("click", saveRoi);
+  els.saveTemplateBtn.addEventListener("click", saveTemplateSelection);
+  els.preview.addEventListener("load", resizeCanvases);
+  window.addEventListener("resize", () => {
+    resizeCanvases();
+    rebuildChart();
+    refreshChart();
+  });
+}
+
+function setupTemplateActions() {
+  els.uploadTemplateBtn.addEventListener("click", async () => {
+    const file = els.uploadFile.files[0];
+    if (!file) {
+      alert("Select an image file first.");
+      return;
+    }
+    const body = new FormData();
+    body.append("file", file);
+    await fetchJSON(`${cameraApi("/template")}?mode=upload`, {
+      method: "POST",
+      body,
+    });
+    els.uploadFile.value = "";
+    await refreshTemplateStatus();
+  });
+
+  els.deleteTemplateBtn.addEventListener("click", async () => {
+    if (!state.templateExists) {
+      return;
+    }
+    const confirmed = window.confirm("Delete the current template?");
+    if (!confirmed) {
+      return;
+    }
+    await fetchJSON(cameraApi("/template"), { method: "DELETE" });
+    state.detections = [];
+    drawDetections();
+    await refreshTemplateStatus();
+  });
+}
+
+async function boot() {
+  els.preview.src = cameraApi("/preview.mjpg");
+  setupSelectionEditor();
+  setupTemplateActions();
+  await loadConfig();
+  await loadHistory();
+  await refreshTemplateStatus();
+  resizeCanvases();
+  connectWebSocket();
+}
+
+boot().catch((error) => {
+  console.error(error);
+  els.chartStatus.textContent = `Error: ${error.message}`;
+});
