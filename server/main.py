@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from PIL import Image
 
 from server.analyzer import Analyzer
@@ -439,4 +439,21 @@ app = FastAPI(title="Realtime Vision Server", lifespan=lifespan)
 app.include_router(api_router, prefix="/api")
 app.include_router(ws_router)
 app.include_router(preview_router)
-app.mount("/", StaticFiles(directory=BASE_DIR / "server" / "static", html=True), name="static")
+
+
+@app.get("/", include_in_schema=False)
+async def index() -> FileResponse:
+    return FileResponse(BASE_DIR / "server" / "static" / "index.html")
+
+
+@app.get("/app.js", include_in_schema=False)
+async def app_js() -> FileResponse:
+    return FileResponse(
+        BASE_DIR / "server" / "static" / "app.js",
+        media_type="application/javascript",
+    )
+
+
+@app.get("/style.css", include_in_schema=False)
+async def style_css() -> FileResponse:
+    return FileResponse(BASE_DIR / "server" / "static" / "style.css", media_type="text/css")
