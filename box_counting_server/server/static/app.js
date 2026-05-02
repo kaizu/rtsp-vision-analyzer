@@ -18,8 +18,10 @@ const state = {
   selectionMode: "roi",
   selectionDraft: null,
   selectionDirty: false,
+  detections: [],
   hits: [],
   templates: [],
+  overlayMode: "all_hits",
 };
 
 const els = {
@@ -35,6 +37,8 @@ const els = {
   uploadTemplateBtn: document.getElementById("upload-template-btn"),
   matchThreshold: document.getElementById("match-threshold"),
   matchThresholdValue: document.getElementById("match-threshold-value"),
+  showCountedBtn: document.getElementById("show-counted-btn"),
+  showAllHitsBtn: document.getElementById("show-all-hits-btn"),
   templateBanner: document.getElementById("template-banner"),
   templateList: document.getElementById("template-list"),
   chart: document.getElementById("chart"),
@@ -163,6 +167,20 @@ function drawHits() {
   ctx.clearRect(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
 
   ctx.lineWidth = 2;
+  if (state.overlayMode === "counted") {
+    ctx.strokeStyle = "#8fd14a";
+    for (const detection of state.detections) {
+      const canvasRect = naturalToCanvas({
+        x: detection.x,
+        y: detection.y,
+        width: detection.w,
+        height: detection.h,
+      });
+      ctx.strokeRect(canvasRect.x, canvasRect.y, canvasRect.width, canvasRect.height);
+    }
+    return;
+  }
+
   for (const hit of state.hits) {
     const canvasRect = naturalToCanvas({
       x: hit.x,
@@ -173,6 +191,11 @@ function drawHits() {
     ctx.strokeStyle = colorForTemplate(hit.template_id);
     ctx.strokeRect(canvasRect.x, canvasRect.y, canvasRect.width, canvasRect.height);
   }
+}
+
+function syncOverlayModeButtons() {
+  els.showCountedBtn.classList.toggle("active", state.overlayMode === "counted");
+  els.showAllHitsBtn.classList.toggle("active", state.overlayMode === "all_hits");
 }
 
 async function loadConfig() {
@@ -244,6 +267,7 @@ async function refreshTemplates() {
   const payload = await fetchJSON(cameraApi("/templates"));
   state.templates = payload.templates || [];
   if (!state.templates.length) {
+    state.detections = [];
     state.hits = [];
     drawHits();
   }
@@ -367,6 +391,7 @@ function connectWebSocket() {
   );
   state.ws.onmessage = (event) => {
     const payload = JSON.parse(event.data);
+    state.detections = payload.detections || [];
     state.hits = payload.hits || [];
     drawHits();
     state.metrics.push({ ts: payload.ts, count: payload.count });
@@ -465,6 +490,18 @@ function setupDetectionSettings() {
     els.matchThreshold.value = String(state.config.analysis.match_threshold);
     els.matchThresholdValue.textContent = Number(state.config.analysis.match_threshold).toFixed(2);
   });
+
+  els.showCountedBtn.addEventListener("click", () => {
+    state.overlayMode = "counted";
+    syncOverlayModeButtons();
+    drawHits();
+  });
+
+  els.showAllHitsBtn.addEventListener("click", () => {
+    state.overlayMode = "all_hits";
+    syncOverlayModeButtons();
+    drawHits();
+  });
 }
 
 async function boot() {
@@ -475,6 +512,7 @@ async function boot() {
   await loadConfig();
   await loadHistory();
   await refreshTemplates();
+  syncOverlayModeButtons();
   resizeCanvases();
   connectWebSocket();
 }

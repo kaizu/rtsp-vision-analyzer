@@ -238,6 +238,16 @@ button:disabled {
   font-weight: 700;
 }
 
+.toggle-group {
+  display: inline-flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.toggle-group button.active {
+  background: var(--accent-2);
+}
+
 .chart {
   min-height: 340px;
 }
