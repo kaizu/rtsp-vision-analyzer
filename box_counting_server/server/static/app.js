@@ -26,6 +26,8 @@ const els = {
   uploadFile: document.getElementById("upload-file"),
   uploadTemplateBtn: document.getElementById("upload-template-btn"),
   deleteTemplateBtn: document.getElementById("delete-template-btn"),
+  matchThreshold: document.getElementById("match-threshold"),
+  matchThresholdValue: document.getElementById("match-threshold-value"),
   templateBanner: document.getElementById("template-banner"),
   templateImage: document.getElementById("template-image"),
   chart: document.getElementById("chart"),
@@ -166,6 +168,8 @@ async function loadConfig() {
   els.cameraUrl.textContent = state.config.camera.url;
   els.analysisRate.textContent = `${state.config.analysis.rate_hz.toFixed(1)} Hz`;
   els.historyWindow.textContent = `${state.config.history.seconds} sec`;
+  els.matchThreshold.value = String(state.config.analysis.match_threshold);
+  els.matchThresholdValue.textContent = Number(state.config.analysis.match_threshold).toFixed(2);
   drawSelection();
 }
 
@@ -412,10 +416,28 @@ function setupTemplateActions() {
   });
 }
 
+function setupDetectionSettings() {
+  els.matchThreshold.addEventListener("input", () => {
+    els.matchThresholdValue.textContent = Number(els.matchThreshold.value).toFixed(2);
+  });
+
+  els.matchThreshold.addEventListener("change", async () => {
+    const value = Number(els.matchThreshold.value);
+    state.config = await fetchJSON(cameraApi("/config"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ analysis: { match_threshold: value } }),
+    });
+    els.matchThreshold.value = String(state.config.analysis.match_threshold);
+    els.matchThresholdValue.textContent = Number(state.config.analysis.match_threshold).toFixed(2);
+  });
+}
+
 async function boot() {
   els.preview.src = cameraApi("/preview.mjpg");
   setupSelectionEditor();
   setupTemplateActions();
+  setupDetectionSettings();
   await loadConfig();
   await loadHistory();
   await refreshTemplateStatus();
