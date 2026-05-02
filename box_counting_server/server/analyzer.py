@@ -63,7 +63,8 @@ class Analyzer:
             if roi_gray.shape[0] < th or roi_gray.shape[1] < tw:
                 continue
             res = cv2.matchTemplate(roi_gray, tmpl, cv2.TM_CCOEFF_NORMED)
-            ys, xs = np.where(res >= match_threshold)
+            mask = _local_maxima_mask(res, match_threshold, tw, th)
+            ys, xs = np.where(mask)
             for x, y in zip(xs, ys):
                 candidates.append((int(x), int(y), tw, th, float(res[y, x])))
 
@@ -115,3 +116,21 @@ def _iou(
     inter = iw * ih
     union = aw * ah + bw * bh - inter
     return inter / union if union > 0 else 0.0
+
+
+def _local_maxima_mask(
+    response: np.ndarray,
+    threshold: float,
+    template_width: int,
+    template_height: int,
+) -> np.ndarray:
+    kernel_width = max(3, template_width // 4)
+    kernel_height = max(3, template_height // 4)
+    if kernel_width % 2 == 0:
+        kernel_width += 1
+    if kernel_height % 2 == 0:
+        kernel_height += 1
+
+    kernel = np.ones((kernel_height, kernel_width), dtype=np.uint8)
+    dilated = cv2.dilate(response, kernel)
+    return (response >= threshold) & (response >= dilated)
