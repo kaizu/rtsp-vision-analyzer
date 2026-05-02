@@ -10,9 +10,9 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from PIL import Image
 
-from server.analyzer import Analyzer
-from server.camera import CameraWorker
-from server.config import (
+from state_estimation_server.server.analyzer import Analyzer
+from state_estimation_server.server.camera import CameraWorker
+from state_estimation_server.server.config import (
     AppConfig,
     CameraEntry,
     build_camera_id,
@@ -29,11 +29,11 @@ from server.config import (
     validate_camera_id,
     validate_roi_name,
 )
-from server.pipeline import AnalysisLoop
-from server.ring import Ring
-from server.routes_api import router as api_router
-from server.routes_preview import router as preview_router
-from server.routes_ws import MetricsBroadcaster, router as ws_router
+from state_estimation_server.server.pipeline import AnalysisLoop
+from state_estimation_server.server.ring import Ring
+from state_estimation_server.server.routes_api import router as api_router
+from state_estimation_server.server.routes_preview import router as preview_router
+from state_estimation_server.server.routes_ws import MetricsBroadcaster, router as ws_router
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -42,7 +42,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 class AppRuntime:
     def __init__(self, base_dir: Path):
         self.base_dir = base_dir
-        self.config_path = base_dir / "config.toml"
+        self.config_path = base_dir / "app.toml"
         self.camera_data_root = base_dir / "camera_data"
         self.legacy_references_dir = base_dir / "references"
         self.camera_data_root.mkdir(parents=True, exist_ok=True)

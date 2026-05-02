@@ -6,9 +6,9 @@ from collections.abc import Callable
 
 import numpy as np
 
-from server.analyzer import Analyzer, calibrate
-from server.config import AppConfig, RoiConfig, get_active_camera
-from server.ring import Ring
+from state_estimation_server.server.analyzer import Analyzer, calibrate
+from state_estimation_server.server.config import AppConfig, RoiConfig, get_active_camera
+from state_estimation_server.server.ring import Ring
 
 
 def crop_frame(frame: np.ndarray, roi: RoiConfig) -> np.ndarray | None:

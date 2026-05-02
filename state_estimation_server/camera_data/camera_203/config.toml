@@ -1,0 +1,20 @@
+name = "Camera 203"
+url = "rtsp://10.5.1.130:8554/ipcam203"
+reconnect_max_delay = 30
+
+[analysis]
+rate_hz = 3
+
+[analysis.rois.roi_1]
+x = 864
+y = 830
+width = 1202
+height = 307
+
+[states.exists]
+threshold = 0.85
+temperature = 0.05
+
+[states.none]
+threshold = 0.85
+temperature = 0.05

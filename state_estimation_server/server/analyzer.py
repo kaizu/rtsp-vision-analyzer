@@ -10,7 +10,7 @@ from PIL import Image
 from torchvision.models import MobileNet_V3_Small_Weights, mobilenet_v3_small
 from torchvision.transforms import v2
 
-from server.config import RoiConfig, StateCalibration
+from state_estimation_server.server.config import RoiConfig, StateCalibration
 
 
 class Analyzer:
