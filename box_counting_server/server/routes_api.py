@@ -82,7 +82,7 @@ async def upsert_template(
         except Exception as exc:
             raise HTTPException(status_code=400, detail="invalid template rectangle") from exc
 
-        frame = managed.camera.get_latest()
+        frame = runtime.get_processed_frame(camera_id)
         if frame is None:
             raise HTTPException(status_code=503, detail="camera frame unavailable")
         template_bgr = crop_frame(frame, rect)

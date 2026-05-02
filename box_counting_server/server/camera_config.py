@@ -54,6 +54,14 @@ class PreviewConfig(BaseModel):
     fps: int = Field(default=10, ge=1, le=30)
 
 
+class UndistortConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    k1: float = -0.30
+    fx_scale: float = Field(default=0.7, gt=0.0)
+
+
 class CameraConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -61,6 +69,7 @@ class CameraConfig(BaseModel):
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
     history: HistoryConfig = Field(default_factory=HistoryConfig)
     preview: PreviewConfig = Field(default_factory=PreviewConfig)
+    undistort: UndistortConfig = Field(default_factory=UndistortConfig)
 
 
 def load_camera_config(path: Path) -> CameraConfig:
@@ -111,6 +120,11 @@ def dumps_camera_config(config: CameraConfig) -> str:
         "",
         "[preview]",
         f"fps = {config.preview.fps}",
+        "",
+        "[undistort]",
+        f"enabled = {str(config.undistort.enabled).lower()}",
+        f"k1 = {_fmt_float(config.undistort.k1)}",
+        f"fx_scale = {_fmt_float(config.undistort.fx_scale)}",
         "",
     ]
     return "\n".join(lines)

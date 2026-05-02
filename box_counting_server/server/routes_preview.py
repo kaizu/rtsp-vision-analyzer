@@ -27,7 +27,7 @@ async def preview(request: Request, camera_id: str) -> StreamingResponse:
                 break
 
             interval = 1.0 / max(managed.config.preview.fps, 1)
-            frame = managed.camera.get_latest()
+            frame = runtime.get_processed_frame(camera_id)
             if frame is not None:
                 ok, encoded = cv2.imencode(
                     ".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80]

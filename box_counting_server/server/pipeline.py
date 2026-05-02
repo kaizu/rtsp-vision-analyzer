@@ -27,14 +27,14 @@ class AnalysisLoop:
     def __init__(
         self,
         camera_id: str,
-        camera,
+        frame_provider: Callable[[], np.ndarray | None],
         analyzer,
         ring: Ring,
         broadcaster: Callable[[dict], asyncio.Future | asyncio.Task | None],
         config_provider: Callable[[], CameraConfig],
     ):
         self.camera_id = camera_id
-        self.camera = camera
+        self.frame_provider = frame_provider
         self.analyzer = analyzer
         self.ring = ring
         self.broadcaster = broadcaster
@@ -46,7 +46,7 @@ class AnalysisLoop:
             interval = 1.0 / max(cfg.analysis.rate_hz, 0.1)
             await asyncio.sleep(interval)
 
-            frame = self.camera.get_latest()
+            frame = self.frame_provider()
             if frame is None:
                 continue
 

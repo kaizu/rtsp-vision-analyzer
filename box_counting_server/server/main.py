@@ -23,6 +23,7 @@ from box_counting_server.server.pipeline import AnalysisLoop
 from box_counting_server.server.routes_api import router as api_router
 from box_counting_server.server.routes_preview import router as preview_router
 from box_counting_server.server.routes_ws import MetricsBroadcaster, router as ws_router
+from box_counting_server.server.undistort import FrameUndistorter
 from shared.camera import CameraWorker
 from shared.ring import Ring
 
@@ -37,6 +38,7 @@ class ManagedCamera:
     config: CameraConfig
     camera: CameraWorker
     analyzer: Analyzer
+    undistorter: FrameUndistorter
     ring: Ring
     broadcaster: MetricsBroadcaster
     analysis_task: asyncio.Task | None = None
@@ -57,7 +59,7 @@ class AppRuntime:
             managed.camera.start()
             loop = AnalysisLoop(
                 camera_id=managed.camera_id,
-                camera=managed.camera,
+                frame_provider=lambda managed=managed: self.get_processed_frame(managed.camera_id),
                 analyzer=managed.analyzer,
                 ring=managed.ring,
                 broadcaster=managed.broadcaster.broadcast,
@@ -95,6 +97,13 @@ class AppRuntime:
     def get_camera_config(self, camera_id: str) -> CameraConfig:
         return self.get_camera_runtime(camera_id).config
 
+    def get_processed_frame(self, camera_id: str) -> np.ndarray | None:
+        managed = self.get_camera_runtime(camera_id)
+        frame = managed.camera.get_latest()
+        if frame is None:
+            return None
+        return managed.undistorter.apply(frame, managed.config.undistort)
+
     async def update_camera_config(self, camera_id: str, patch: dict) -> CameraConfig:
         async with self._config_lock:
             managed = self.get_camera_runtime(camera_id)
@@ -106,6 +115,9 @@ class AppRuntime:
 
             if previous.analysis.scales != new_config.analysis.scales:
                 await asyncio.to_thread(managed.analyzer.set_scales, new_config.analysis.scales)
+
+            if previous.undistort != new_config.undistort:
+                managed.undistorter.clear()
 
             if (
                 previous.camera.url != new_config.camera.url
@@ -153,6 +165,7 @@ class AppRuntime:
                     reconnect_max_delay=config.camera.reconnect_max_delay,
                 ),
                 analyzer=analyzer,
+                undistorter=FrameUndistorter(),
                 ring=Ring(history_maxlen(config)),
                 broadcaster=MetricsBroadcaster(),
             )
