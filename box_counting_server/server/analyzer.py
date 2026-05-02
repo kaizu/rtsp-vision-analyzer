@@ -11,34 +11,60 @@ class Analyzer:
     def __init__(self, scales: list[float]):
         self._lock = RLock()
         self.scales = list(scales)
-        self._template_gray: np.ndarray | None = None
-        self._scaled_templates: list[np.ndarray] = []
+        self._template_images: dict[str, np.ndarray] = {}
+        self._scaled_templates: dict[str, list[np.ndarray]] = {}
+        self._active_template_id: str | None = None
 
-    def load_template(self, path: Path) -> bool:
-        img = cv2.imread(str(path), cv2.IMREAD_GRAYSCALE)
-        if img is None:
-            return False
+    def load_templates(self, templates_dir: Path, active_template_id: str | None) -> bool:
+        images: dict[str, np.ndarray] = {}
+        for image_path in sorted(templates_dir.glob("*.png")):
+            img = cv2.imread(str(image_path), cv2.IMREAD_GRAYSCALE)
+            if img is None:
+                continue
+            images[image_path.stem] = img
         with self._lock:
-            self._template_gray = img
-            self._rebuild_cache()
-        return True
+            self._template_images = images
+            self._scaled_templates = {
+                template_id: self._build_scaled_templates(image)
+                for template_id, image in images.items()
+            }
+            if active_template_id in images:
+                self._active_template_id = active_template_id
+            else:
+                self._active_template_id = next(iter(images), None)
+        return bool(images)
 
-    def set_template_from_array(self, img_bgr: np.ndarray) -> None:
+    def upsert_template(self, template_id: str, img_bgr: np.ndarray) -> None:
         gray = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2GRAY)
         with self._lock:
-            self._template_gray = gray
-            self._rebuild_cache()
+            self._template_images[template_id] = gray
+            self._scaled_templates[template_id] = self._build_scaled_templates(gray)
+
+    def set_active_template(self, template_id: str | None) -> None:
+        with self._lock:
+            if template_id is None or template_id in self._scaled_templates:
+                self._active_template_id = template_id
+
+    def remove_template(self, template_id: str) -> None:
+        with self._lock:
+            self._template_images.pop(template_id, None)
+            self._scaled_templates.pop(template_id, None)
+            if self._active_template_id == template_id:
+                self._active_template_id = next(iter(self._scaled_templates), None)
 
     def set_scales(self, scales: list[float]) -> None:
         with self._lock:
             self.scales = list(scales)
-            if self._template_gray is not None:
-                self._rebuild_cache()
+            self._scaled_templates = {
+                template_id: self._build_scaled_templates(image)
+                for template_id, image in self._template_images.items()
+            }
 
     def clear_template(self) -> None:
         with self._lock:
-            self._template_gray = None
-            self._scaled_templates = []
+            self._template_images = {}
+            self._scaled_templates = {}
+            self._active_template_id = None
 
     def has_template(self) -> bool:
         with self._lock:
@@ -51,36 +77,43 @@ class Analyzer:
         nms_iou_threshold: float,
     ) -> list[dict]:
         with self._lock:
-            templates = [template.copy() for template in self._scaled_templates]
-        if not templates:
+            templates = {
+                template_id: [template.copy() for template in scaled]
+                for template_id, scaled in self._scaled_templates.items()
+            }
+            active_template_id = self._active_template_id
+        if not templates or active_template_id is None:
             return []
 
         roi_gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY)
         candidates: list[tuple[int, int, int, int, float]] = []
 
-        for tmpl in templates:
-            th, tw = tmpl.shape
-            if roi_gray.shape[0] < th or roi_gray.shape[1] < tw:
-                continue
-            res = cv2.matchTemplate(roi_gray, tmpl, cv2.TM_CCOEFF_NORMED)
-            mask = _local_maxima_mask(res, match_threshold, tw, th)
-            ys, xs = np.where(mask)
-            for x, y in zip(xs, ys):
-                candidates.append((int(x), int(y), tw, th, float(res[y, x])))
+        for template_id, scaled_templates in templates.items():
+            for tmpl in scaled_templates:
+                th, tw = tmpl.shape
+                if roi_gray.shape[0] < th or roi_gray.shape[1] < tw:
+                    continue
+                res = cv2.matchTemplate(roi_gray, tmpl, cv2.TM_CCOEFF_NORMED)
+                if template_id != active_template_id:
+                    continue
+                mask = _local_maxima_mask(res, match_threshold, tw, th)
+                ys, xs = np.where(mask)
+                for x, y in zip(xs, ys):
+                    candidates.append((int(x), int(y), tw, th, float(res[y, x])))
 
         return _nms(candidates, nms_iou_threshold)
 
-    def _rebuild_cache(self) -> None:
-        assert self._template_gray is not None
-        h, w = self._template_gray.shape
-        self._scaled_templates = []
+    def _build_scaled_templates(self, template_gray: np.ndarray) -> list[np.ndarray]:
+        h, w = template_gray.shape
+        scaled_templates: list[np.ndarray] = []
         for scale in self.scales:
             new_w = max(1, int(round(w * scale)))
             new_h = max(1, int(round(h * scale)))
             scaled = cv2.resize(
-                self._template_gray, (new_w, new_h), interpolation=cv2.INTER_AREA
+                template_gray, (new_w, new_h), interpolation=cv2.INTER_AREA
             )
-            self._scaled_templates.append(scaled)
+            scaled_templates.append(scaled)
+        return scaled_templates
 
 
 def _nms(

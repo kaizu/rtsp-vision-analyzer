@@ -11,7 +11,8 @@ const state = {
   selectionDraft: null,
   selectionDirty: false,
   detections: [],
-  templateExists: false,
+  templates: [],
+  activeTemplateId: null,
 };
 
 const els = {
@@ -25,11 +26,10 @@ const els = {
   saveTemplateBtn: document.getElementById("save-template-btn"),
   uploadFile: document.getElementById("upload-file"),
   uploadTemplateBtn: document.getElementById("upload-template-btn"),
-  deleteTemplateBtn: document.getElementById("delete-template-btn"),
   matchThreshold: document.getElementById("match-threshold"),
   matchThresholdValue: document.getElementById("match-threshold-value"),
   templateBanner: document.getElementById("template-banner"),
-  templateImage: document.getElementById("template-image"),
+  templateList: document.getElementById("template-list"),
   chart: document.getElementById("chart"),
   chartStatus: document.getElementById("chart-status"),
   cameraId: document.getElementById("camera-id"),
@@ -181,19 +181,74 @@ async function loadHistory() {
   refreshChart();
 }
 
-async function refreshTemplateStatus() {
-  const response = await fetch(`${cameraApi("/template/image")}?ts=${Date.now()}`);
-  if (response.ok) {
-    state.templateExists = true;
-    els.templateImage.src = `${cameraApi("/template/image")}?ts=${Date.now()}`;
-    els.templateImage.hidden = false;
-    els.templateBanner.classList.add("hidden");
-  } else {
-    state.templateExists = false;
-    els.templateImage.removeAttribute("src");
-    els.templateImage.hidden = true;
+function renderTemplates() {
+  els.templateList.innerHTML = "";
+
+  if (!state.templates.length) {
+    const empty = document.createElement("p");
+    empty.className = "muted";
+    empty.textContent = "No templates have been registered yet.";
+    els.templateList.appendChild(empty);
     els.templateBanner.classList.remove("hidden");
+    return;
   }
+
+  els.templateBanner.classList.add("hidden");
+
+  state.templates.forEach((templateId) => {
+    const card = document.createElement("article");
+    const isActive = templateId === state.activeTemplateId;
+    card.className = `template-card${isActive ? " active" : ""}`;
+    card.innerHTML = `
+      <img src="${cameraApi(`/templates/${encodeURIComponent(templateId)}/image`)}?ts=${Date.now()}" alt="${templateId}" />
+      <div class="template-card-body">
+        <div class="template-card-head">
+          <strong>${templateId}</strong>
+          ${isActive ? '<span class="template-badge">Active</span>' : ""}
+        </div>
+        <div class="row">
+          <button class="secondary" data-action="activate" data-template-id="${templateId}" ${isActive ? "disabled" : ""}>Use for Detection</button>
+          <button class="danger" data-action="delete" data-template-id="${templateId}">Delete</button>
+        </div>
+      </div>
+    `;
+    els.templateList.appendChild(card);
+  });
+
+  els.templateList.querySelectorAll("button[data-action='activate']").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const templateId = button.dataset.templateId;
+      await fetchJSON(cameraApi(`/templates/${encodeURIComponent(templateId)}/activate`), {
+        method: "POST",
+      });
+      await refreshTemplates();
+    });
+  });
+
+  els.templateList.querySelectorAll("button[data-action='delete']").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const templateId = button.dataset.templateId;
+      const confirmed = window.confirm(`Delete template "${templateId}"?`);
+      if (!confirmed) {
+        return;
+      }
+      await fetchJSON(cameraApi(`/templates/${encodeURIComponent(templateId)}`), {
+        method: "DELETE",
+      });
+      await refreshTemplates();
+    });
+  });
+}
+
+async function refreshTemplates() {
+  const payload = await fetchJSON(cameraApi("/templates"));
+  state.templates = payload.templates || [];
+  state.activeTemplateId = payload.active_template_id || null;
+  if (!state.activeTemplateId) {
+    state.detections = [];
+    drawDetections();
+  }
+  renderTemplates();
 }
 
 function pruneMetrics() {
@@ -292,12 +347,6 @@ async function saveTemplateSelection() {
   if (!state.selectionDraft) {
     return;
   }
-  if (state.templateExists) {
-    const confirmed = window.confirm("Overwrite the existing template?");
-    if (!confirmed) {
-      return;
-    }
-  }
   await fetchJSON(`${cameraApi("/template")}?mode=current`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -305,7 +354,7 @@ async function saveTemplateSelection() {
   });
   state.selectionDirty = false;
   state.selectionDraft = null;
-  await refreshTemplateStatus();
+  await refreshTemplates();
   drawSelection();
 }
 
@@ -398,21 +447,7 @@ function setupTemplateActions() {
       body,
     });
     els.uploadFile.value = "";
-    await refreshTemplateStatus();
-  });
-
-  els.deleteTemplateBtn.addEventListener("click", async () => {
-    if (!state.templateExists) {
-      return;
-    }
-    const confirmed = window.confirm("Delete the current template?");
-    if (!confirmed) {
-      return;
-    }
-    await fetchJSON(cameraApi("/template"), { method: "DELETE" });
-    state.detections = [];
-    drawDetections();
-    await refreshTemplateStatus();
+    await refreshTemplates();
   });
 }
 
@@ -440,7 +475,7 @@ async function boot() {
   setupDetectionSettings();
   await loadConfig();
   await loadHistory();
-  await refreshTemplateStatus();
+  await refreshTemplates();
   resizeCanvases();
   connectWebSocket();
 }

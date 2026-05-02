@@ -29,7 +29,7 @@
       </header>
 
       <section id="template-banner" class="banner hidden">
-        Template not registered. Use "Select Template" or upload a template image.
+        No templates registered. Use "Select Template" or upload a template image.
       </section>
 
       <section class="panel">
@@ -52,7 +52,7 @@
 
       <section class="panel">
         <div class="section-head">
-          <h2>Template</h2>
+          <h2>Templates</h2>
         </div>
         <div class="reference-actions">
           <div class="action-card">
@@ -63,15 +63,11 @@
             </div>
           </div>
           <div class="action-card">
-            <label>Current Template</label>
-            <div class="row">
-              <button id="delete-template-btn" class="danger">Delete Template</button>
-            </div>
+            <label>Registered Templates</label>
+            <p class="muted">Only the active template is used for detection.</p>
           </div>
         </div>
-        <div class="template-preview">
-          <img id="template-image" alt="template preview" />
-        </div>
+        <div id="template-list" class="template-grid"></div>
       </section>
 
       <section class="panel">
