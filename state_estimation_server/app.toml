@@ -1,5 +1,5 @@
 [app]
-active_camera_id = "camera_203"
+active_camera_id = "camera_179"
 camera_ids = ["camera_1", "camera_2", "camera_203", "camera_179"]
 
 [history]
