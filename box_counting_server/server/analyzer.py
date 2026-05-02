@@ -81,8 +81,7 @@ class Analyzer:
                 template_id: [template.copy() for template in scaled]
                 for template_id, scaled in self._scaled_templates.items()
             }
-            active_template_id = self._active_template_id
-        if not templates or active_template_id is None:
+        if not templates:
             return [], []
 
         roi_gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY)
@@ -108,8 +107,7 @@ class Analyzer:
                         "template_id": template_id,
                     }
                     hits.append(hit)
-                    if template_id == active_template_id:
-                        candidates.append((int(x), int(y), tw, th, score))
+                    candidates.append((int(x), int(y), tw, th, score))
 
         return _nms(candidates, nms_iou_threshold), hits
 

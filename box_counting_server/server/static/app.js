@@ -20,7 +20,6 @@ const state = {
   selectionDirty: false,
   hits: [],
   templates: [],
-  activeTemplateId: null,
 };
 
 const els = {
@@ -211,32 +210,19 @@ function renderTemplates() {
 
   state.templates.forEach((templateId) => {
     const card = document.createElement("article");
-    const isActive = templateId === state.activeTemplateId;
-    card.className = `template-card${isActive ? " active" : ""}`;
+    card.className = "template-card";
     card.innerHTML = `
       <img src="${cameraApi(`/templates/${encodeURIComponent(templateId)}/image`)}?ts=${Date.now()}" alt="${templateId}" />
       <div class="template-card-body">
         <div class="template-card-head">
           <strong>${templateId}</strong>
-          ${isActive ? '<span class="template-badge">Active</span>' : ""}
         </div>
         <div class="row">
-          <button class="secondary" data-action="activate" data-template-id="${templateId}" ${isActive ? "disabled" : ""}>Use for Detection</button>
           <button class="danger" data-action="delete" data-template-id="${templateId}">Delete</button>
         </div>
       </div>
     `;
     els.templateList.appendChild(card);
-  });
-
-  els.templateList.querySelectorAll("button[data-action='activate']").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const templateId = button.dataset.templateId;
-      await fetchJSON(cameraApi(`/templates/${encodeURIComponent(templateId)}/activate`), {
-        method: "POST",
-      });
-      await refreshTemplates();
-    });
   });
 
   els.templateList.querySelectorAll("button[data-action='delete']").forEach((button) => {
@@ -257,8 +243,7 @@ function renderTemplates() {
 async function refreshTemplates() {
   const payload = await fetchJSON(cameraApi("/templates"));
   state.templates = payload.templates || [];
-  state.activeTemplateId = payload.active_template_id || null;
-  if (!state.activeTemplateId) {
+  if (!state.templates.length) {
     state.hits = [];
     drawHits();
   }
