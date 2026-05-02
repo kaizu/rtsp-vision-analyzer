@@ -75,7 +75,7 @@ class Analyzer:
         roi_bgr: np.ndarray,
         match_threshold: float,
         nms_iou_threshold: float,
-    ) -> list[dict]:
+    ) -> tuple[list[dict], list[dict]]:
         with self._lock:
             templates = {
                 template_id: [template.copy() for template in scaled]
@@ -83,10 +83,11 @@ class Analyzer:
             }
             active_template_id = self._active_template_id
         if not templates or active_template_id is None:
-            return []
+            return [], []
 
         roi_gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY)
         candidates: list[tuple[int, int, int, int, float]] = []
+        hits: list[dict] = []
 
         for template_id, scaled_templates in templates.items():
             for tmpl in scaled_templates:
@@ -94,14 +95,23 @@ class Analyzer:
                 if roi_gray.shape[0] < th or roi_gray.shape[1] < tw:
                     continue
                 res = cv2.matchTemplate(roi_gray, tmpl, cv2.TM_CCOEFF_NORMED)
-                if template_id != active_template_id:
-                    continue
                 mask = _local_maxima_mask(res, match_threshold, tw, th)
                 ys, xs = np.where(mask)
                 for x, y in zip(xs, ys):
-                    candidates.append((int(x), int(y), tw, th, float(res[y, x])))
+                    score = float(res[y, x])
+                    hit = {
+                        "x": int(x),
+                        "y": int(y),
+                        "w": int(tw),
+                        "h": int(th),
+                        "score": score,
+                        "template_id": template_id,
+                    }
+                    hits.append(hit)
+                    if template_id == active_template_id:
+                        candidates.append((int(x), int(y), tw, th, score))
 
-        return _nms(candidates, nms_iou_threshold)
+        return _nms(candidates, nms_iou_threshold), hits
 
     def _build_scaled_templates(self, template_gray: np.ndarray) -> list[np.ndarray]:
         h, w = template_gray.shape

@@ -53,8 +53,9 @@ class AnalysisLoop:
             roi_frame = crop_frame(frame, cfg.analysis.roi)
             if roi_frame is None:
                 detections: list[dict] = []
+                hits: list[dict] = []
             else:
-                detections = self.analyzer.detect(
+                detections, hits = self.analyzer.detect(
                     roi_frame,
                     cfg.analysis.match_threshold,
                     cfg.analysis.nms_iou_threshold,
@@ -62,8 +63,13 @@ class AnalysisLoop:
                 for detection in detections:
                     detection["x"] += cfg.analysis.roi.x
                     detection["y"] += cfg.analysis.roi.y
+                for hit in hits:
+                    hit["x"] += cfg.analysis.roi.x
+                    hit["y"] += cfg.analysis.roi.y
 
             ts = time.time()
             count = len(detections)
             self.ring.append({"ts": ts, "count": count})
-            await self.broadcaster({"ts": ts, "count": count, "detections": detections})
+            await self.broadcaster(
+                {"ts": ts, "count": count, "detections": detections, "hits": hits}
+            )

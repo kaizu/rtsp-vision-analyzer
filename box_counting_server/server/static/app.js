@@ -1,6 +1,14 @@
 const CAMERA_ID = "camera_1";
 const CHART_WINDOW_SECONDS = 600;
 const Y_AXIS_PADDING = 1;
+const TEMPLATE_COLORS = [
+  "#1d8f6a",
+  "#c56a2d",
+  "#3057b2",
+  "#8e3fd1",
+  "#b23a48",
+  "#5f6c76",
+];
 
 const state = {
   config: null,
@@ -10,7 +18,7 @@ const state = {
   selectionMode: "roi",
   selectionDraft: null,
   selectionDirty: false,
-  detections: [],
+  hits: [],
   templates: [],
   activeTemplateId: null,
 };
@@ -118,7 +126,7 @@ function resizeCanvases() {
   els.overlayCanvas.width = width;
   els.overlayCanvas.height = height;
   drawSelection();
-  drawDetections();
+  drawHits();
 }
 
 function drawSelection() {
@@ -145,19 +153,25 @@ function drawSelection() {
     `${label}: x=${rect.x}, y=${rect.y}, width=${rect.width}, height=${rect.height}${suffix}`;
 }
 
-function drawDetections() {
+function colorForTemplate(templateId) {
+  const index = state.templates.indexOf(templateId);
+  const normalizedIndex = index >= 0 ? index : 0;
+  return TEMPLATE_COLORS[normalizedIndex % TEMPLATE_COLORS.length];
+}
+
+function drawHits() {
   const ctx = els.overlayCanvas.getContext("2d");
   ctx.clearRect(0, 0, els.overlayCanvas.width, els.overlayCanvas.height);
 
-  ctx.strokeStyle = "rgba(0, 255, 0, 0.6)";
   ctx.lineWidth = 2;
-  for (const detection of state.detections) {
+  for (const hit of state.hits) {
     const canvasRect = naturalToCanvas({
-      x: detection.x,
-      y: detection.y,
-      width: detection.w,
-      height: detection.h,
+      x: hit.x,
+      y: hit.y,
+      width: hit.w,
+      height: hit.h,
     });
+    ctx.strokeStyle = colorForTemplate(hit.template_id);
     ctx.strokeRect(canvasRect.x, canvasRect.y, canvasRect.width, canvasRect.height);
   }
 }
@@ -245,8 +259,8 @@ async function refreshTemplates() {
   state.templates = payload.templates || [];
   state.activeTemplateId = payload.active_template_id || null;
   if (!state.activeTemplateId) {
-    state.detections = [];
-    drawDetections();
+    state.hits = [];
+    drawHits();
   }
   renderTemplates();
 }
@@ -368,8 +382,8 @@ function connectWebSocket() {
   );
   state.ws.onmessage = (event) => {
     const payload = JSON.parse(event.data);
-    state.detections = payload.detections || [];
-    drawDetections();
+    state.hits = payload.hits || [];
+    drawHits();
     state.metrics.push({ ts: payload.ts, count: payload.count });
     pruneMetrics();
     refreshChart();
