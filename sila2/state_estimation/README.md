@@ -39,7 +39,7 @@ The mounted directory must contain:
 
 ## Sample Client
 
-The following script connects to the running SiLA2 server and keeps printing `CurrentAnalysis`:
+The following script first prints `AnalysisRateHz` and `RtspUrl`, then keeps printing `CurrentAnalysis`:
 
 ```bash
 uv run python sila2/state_estimation/examples/stream_current_analysis.py --host 127.0.0.1 --port 50051
@@ -47,7 +47,7 @@ uv run python sila2/state_estimation/examples/stream_current_analysis.py --host 
 
 Use `--once` to fetch a single value and exit, or `--raw` to print the JSON string without reformatting it.
 
-`CurrentAnalysis` includes the latest ROI probabilities and a top-level `states` object that carries each state's configured `description`.
+`CurrentAnalysis` includes an `estimates` array. Each item contains `roi`, `prob`, `state_name`, `score`, and `description`. The reserved state name `__none__` represents the case where none of the known states matches the observed target in that ROI.
 
 The server also exposes two unobservable properties:
 

@@ -20,7 +20,7 @@ class StateEstimationProviderBase(FeatureImplementationBase, ABC):
 
     def __init__(self, parent_server: Server):
         """
-        Provides the latest state estimation analysis as a JSON string.
+        Provides real-time state estimation results for a monitored target observed by a camera stream.
         """
         super().__init__(parent_server=parent_server)
 
@@ -29,26 +29,26 @@ class StateEstimationProviderBase(FeatureImplementationBase, ABC):
     @abstractmethod
     def get_AnalysisRateHz(self, *, metadata: MetadataDict) -> float:
         """
-        The configured value of analysis.rate_hz from config.toml for this camera_data directory.
+        The frequency, in hertz, at which the server analyzes incoming camera frames to estimate the target state.
 
         :param metadata: The SiLA Client Metadata attached to the call
-        :return: The configured value of analysis.rate_hz from config.toml for this camera_data directory.
+        :return: The frequency, in hertz, at which the server analyzes incoming camera frames to estimate the target state.
         """
 
     @abstractmethod
     def get_RtspUrl(self, *, metadata: MetadataDict) -> str:
         """
-        The configured RTSP URL from config.toml for this camera_data directory.
+        The RTSP URL of the camera stream used by the server for real-time monitoring and state estimation.
 
         :param metadata: The SiLA Client Metadata attached to the call
-        :return: The configured RTSP URL from config.toml for this camera_data directory.
+        :return: The RTSP URL of the camera stream used by the server for real-time monitoring and state estimation.
         """
 
     def update_CurrentAnalysis(
         self, CurrentAnalysis: str, queue: Optional[Queue[str]] = None
     ) -> None:
         """
-        The most recent state estimation result serialized as JSON.
+        The most recent estimation of which known states the monitored target is likely to be in, serialized as JSON. The JSON value is an object with the following keys: "camera_id" (String), a server-defined identifier for the monitored camera or target; "camera_name" (String), a human-readable name for the monitored camera or target; "ts" (Real or null), the timestamp of the analysis result in Unix time seconds, or null if no result is available yet; and "estimates" (Array), a list of estimate objects. Each estimate object contains "roi" (String), the region-of-interest name; "prob" (Real or null), the normalized probability-like value for this ROI and state; "state_name" (String), the name of the estimated state; "score" (Real or null), the raw similarity or confidence score for this ROI and state; and "description" (String), a human-readable explanation of the meaning of the state. The reserved state name "__none__" represents the case where none of the known states matches the observed target in that ROI.
 
         This method updates the observable property 'CurrentAnalysis'.
 
@@ -63,7 +63,7 @@ class StateEstimationProviderBase(FeatureImplementationBase, ABC):
         self, *, metadata: MetadataDict
     ) -> Optional[Queue[str]]:
         """
-        The most recent state estimation result serialized as JSON.
+        The most recent estimation of which known states the monitored target is likely to be in, serialized as JSON. The JSON value is an object with the following keys: "camera_id" (String), a server-defined identifier for the monitored camera or target; "camera_name" (String), a human-readable name for the monitored camera or target; "ts" (Real or null), the timestamp of the analysis result in Unix time seconds, or null if no result is available yet; and "estimates" (Array), a list of estimate objects. Each estimate object contains "roi" (String), the region-of-interest name; "prob" (Real or null), the normalized probability-like value for this ROI and state; "state_name" (String), the name of the estimated state; "score" (Real or null), the raw similarity or confidence score for this ROI and state; and "description" (String), a human-readable explanation of the meaning of the state. The reserved state name "__none__" represents the case where none of the known states matches the observed target in that ROI.
 
         This method is called when a client subscribes to the observable property 'CurrentAnalysis'
 
@@ -76,7 +76,7 @@ class StateEstimationProviderBase(FeatureImplementationBase, ABC):
         self, error: Exception, queue: Optional[Queue[str]] = None
     ) -> None:
         """
-        The most recent state estimation result serialized as JSON.
+        The most recent estimation of which known states the monitored target is likely to be in, serialized as JSON. The JSON value is an object with the following keys: "camera_id" (String), a server-defined identifier for the monitored camera or target; "camera_name" (String), a human-readable name for the monitored camera or target; "ts" (Real or null), the timestamp of the analysis result in Unix time seconds, or null if no result is available yet; and "estimates" (Array), a list of estimate objects. Each estimate object contains "roi" (String), the region-of-interest name; "prob" (Real or null), the normalized probability-like value for this ROI and state; "state_name" (String), the name of the estimated state; "score" (Real or null), the raw similarity or confidence score for this ROI and state; and "description" (String), a human-readable explanation of the meaning of the state. The reserved state name "__none__" represents the case where none of the known states matches the observed target in that ROI.
 
         This method aborts subscriptions to the observable property 'CurrentAnalysis'.
 

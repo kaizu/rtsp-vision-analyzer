@@ -44,8 +44,10 @@ def test_server_exposes_current_analysis_with_fake_adapter(tmp_path, monkeypatch
     class FakeAdapter:
         def __init__(self, *_args, **_kwargs):
             self._payload = (
-                '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},'
-                '"states":{"exists":{"description":"Plate is detected"}},"ts":1.0}'
+                '{"camera_id":"camera_203","camera_name":"Camera 203","estimates":['
+                '{"description":"Plate is detected","prob":0.9,"roi":"roi_1","score":0.95,"state_name":"exists"},'
+                '{"description":"None of the known states matches the observed target in this ROI.","prob":0.1,"roi":"roi_1","score":null,"state_name":"__none__"}'
+                '],"ts":1.0}'
             )
 
         def start(self) -> None:
@@ -73,8 +75,10 @@ def test_server_exposes_current_analysis_with_fake_adapter(tmp_path, monkeypatch
     try:
         client = Client(config.host, config.port, insecure=True)
         assert client.StateEstimationProvider.CurrentAnalysis.get() == (
-            '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},'
-            '"states":{"exists":{"description":"Plate is detected"}},"ts":1.0}'
+            '{"camera_id":"camera_203","camera_name":"Camera 203","estimates":['
+            '{"description":"Plate is detected","prob":0.9,"roi":"roi_1","score":0.95,"state_name":"exists"},'
+            '{"description":"None of the known states matches the observed target in this ROI.","prob":0.1,"roi":"roi_1","score":null,"state_name":"__none__"}'
+            '],"ts":1.0}'
         )
         assert client.StateEstimationProvider.AnalysisRateHz.get() == 2.5
         assert (

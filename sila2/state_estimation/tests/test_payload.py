@@ -15,9 +15,8 @@ def test_build_analysis_payload_uses_empty_result_shape():
     assert payload == {
         "camera_id": "camera_203",
         "camera_name": "Camera 203",
-        "states": {"exists": {"description": "Plate is detected"}},
         "ts": None,
-        "rois": {},
+        "estimates": [],
     }
 
 
@@ -39,7 +38,8 @@ def test_dump_analysis_payload_is_stable_json():
     )
 
     assert dumped == (
-        '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{"roi_1":'
-        '{"p_none":0.1,"probs":{"exists":0.9},"scores":{"exists":0.95}}},'
-        '"states":{"exists":{"description":"Plate is detected"}},"ts":1.25}'
+        '{"camera_id":"camera_203","camera_name":"Camera 203","estimates":['
+        '{"description":"Plate is detected","prob":0.9,"roi":"roi_1","score":0.95,"state_name":"exists"},'
+        '{"description":"None of the known states matches the observed target in this ROI.","prob":0.1,"roi":"roi_1","score":null,"state_name":"__none__"}'
+        '],"ts":1.25}'
     )

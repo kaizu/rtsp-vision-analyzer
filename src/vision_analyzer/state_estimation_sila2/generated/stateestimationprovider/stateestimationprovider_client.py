@@ -15,20 +15,20 @@ if TYPE_CHECKING:
 
 class StateEstimationProviderClient:
     """
-    Provides the latest state estimation analysis as a JSON string.
+    Provides real-time state estimation results for a monitored target observed by a camera stream.
     """
 
     AnalysisRateHz: ClientUnobservableProperty[float]
     """
-    The configured value of analysis.rate_hz from config.toml for this camera_data directory.
+    The frequency, in hertz, at which the server analyzes incoming camera frames to estimate the target state.
     """
 
     RtspUrl: ClientUnobservableProperty[str]
     """
-    The configured RTSP URL from config.toml for this camera_data directory.
+    The RTSP URL of the camera stream used by the server for real-time monitoring and state estimation.
     """
 
     CurrentAnalysis: ClientObservableProperty[str]
     """
-    The most recent state estimation result serialized as JSON.
+    The most recent estimation of which known states the monitored target is likely to be in, serialized as JSON. The JSON value is an object with the following keys: "camera_id" (String), a server-defined identifier for the monitored camera or target; "camera_name" (String), a human-readable name for the monitored camera or target; "ts" (Real or null), the timestamp of the analysis result in Unix time seconds, or null if no result is available yet; and "estimates" (Array), a list of estimate objects. Each estimate object contains "roi" (String), the region-of-interest name; "prob" (Real or null), the normalized probability-like value for this ROI and state; "state_name" (String), the name of the estimated state; "score" (Real or null), the raw similarity or confidence score for this ROI and state; and "description" (String), a human-readable explanation of the meaning of the state. The reserved state name "__none__" represents the case where none of the known states matches the observed target in that ROI.
     """

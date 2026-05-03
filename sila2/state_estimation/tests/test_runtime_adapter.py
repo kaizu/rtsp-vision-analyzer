@@ -61,4 +61,5 @@ def test_runtime_adapter_emits_initial_and_updated_payloads(tmp_path: Path):
     assert '"ts":null' in payloads[0]
     assert '"camera_name":"Camera 203"' in payloads[-1]
     assert '"description":"Plate is detected"' in payloads[-1]
-    assert '"roi_1"' in payloads[-1]
+    assert '"roi":"roi_1"' in payloads[-1]
+    assert '"state_name":"__none__"' in payloads[-1]

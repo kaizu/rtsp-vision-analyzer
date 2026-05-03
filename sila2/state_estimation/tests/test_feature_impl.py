@@ -26,8 +26,8 @@ class FakeAdapter:
 
     def current_payload(self) -> str:
         return (
-            '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},'
-            '"states":{"exists":{"description":"Plate is detected"}},"ts":null}'
+            '{"camera_id":"camera_203","camera_name":"Camera 203","estimates":[],'
+            '"ts":null}'
         )
 
 

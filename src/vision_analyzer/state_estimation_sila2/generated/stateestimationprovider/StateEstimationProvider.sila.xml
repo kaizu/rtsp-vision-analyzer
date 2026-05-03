@@ -1,11 +1,11 @@
 <Feature xmlns="http://www.sila-standard.org" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" Category="visionanalyzer" FeatureVersion="1.0" Originator="com.kaizu" SiLA2Version="1.0" xsi:schemaLocation="http://www.sila-standard.org https://gitlab.com/SiLA2/sila_base/raw/master/schema/FeatureDefinition.xsd">
   <Identifier>StateEstimationProvider</Identifier>
   <DisplayName>State Estimation Provider</DisplayName>
-  <Description>Provides the latest state estimation analysis as a JSON string.</Description>
+  <Description>Provides real-time state estimation results for a monitored target observed by a camera stream.</Description>
   <Property>
     <Identifier>CurrentAnalysis</Identifier>
     <DisplayName>Current Analysis</DisplayName>
-    <Description>The most recent state estimation result serialized as JSON.</Description>
+    <Description>The most recent estimation of which known states the monitored target is likely to be in, serialized as JSON. The JSON value is an object with the following keys: "camera_id" (String), a server-defined identifier for the monitored camera or target; "camera_name" (String), a human-readable name for the monitored camera or target; "ts" (Real or null), the timestamp of the analysis result in Unix time seconds, or null if no result is available yet; and "estimates" (Array), a list of estimate objects. Each estimate object contains "roi" (String), the region-of-interest name; "prob" (Real or null), the normalized probability-like value for this ROI and state; "state_name" (String), the name of the estimated state; "score" (Real or null), the raw similarity or confidence score for this ROI and state; and "description" (String), a human-readable explanation of the meaning of the state. The reserved state name "__none__" represents the case where none of the known states matches the observed target in that ROI.</Description>
     <Observable>Yes</Observable>
     <DataType>
       <Basic>String</Basic>
@@ -14,7 +14,7 @@
   <Property>
     <Identifier>AnalysisRateHz</Identifier>
     <DisplayName>Analysis Rate Hz</DisplayName>
-    <Description>The configured value of analysis.rate_hz from config.toml for this camera_data directory.</Description>
+    <Description>The frequency, in hertz, at which the server analyzes incoming camera frames to estimate the target state.</Description>
     <Observable>No</Observable>
     <DataType>
       <Basic>Real</Basic>
@@ -23,7 +23,7 @@
   <Property>
     <Identifier>RtspUrl</Identifier>
     <DisplayName>RTSP URL</DisplayName>
-    <Description>The configured RTSP URL from config.toml for this camera_data directory.</Description>
+    <Description>The RTSP URL of the camera stream used by the server for real-time monitoring and state estimation.</Description>
     <Observable>No</Observable>
     <DataType>
       <Basic>String</Basic>
