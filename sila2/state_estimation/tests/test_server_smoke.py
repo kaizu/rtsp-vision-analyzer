@@ -1,0 +1,60 @@
+from __future__ import annotations
+
+import os
+import socket
+
+import pytest
+
+from vision_analyzer.state_estimation_sila2 import Client, Server
+from vision_analyzer.state_estimation_sila2.config import StateEstimationSilaServerConfig
+
+pytestmark = pytest.mark.integration
+
+
+def _free_port() -> int:
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+@pytest.mark.skipif(
+    os.environ.get("RUN_SOCKET_TESTS") != "1",
+    reason="set RUN_SOCKET_TESTS=1 to run socket-based smoke tests",
+)
+def test_server_exposes_current_analysis_with_fake_adapter(tmp_path, monkeypatch):
+    camera_dir = tmp_path / "camera_203"
+    camera_dir.mkdir()
+
+    class FakeAdapter:
+        def __init__(self, *_args, **_kwargs):
+            self._payload = '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},"ts":1.0}'
+
+        def start(self) -> None:
+            return None
+
+        def stop(self) -> None:
+            return None
+
+        def current_payload(self) -> str:
+            return self._payload
+
+    monkeypatch.setattr(
+        "vision_analyzer.state_estimation_sila2.feature_implementations.stateestimationprovider_impl.StateEstimationRuntimeAdapter",
+        FakeAdapter,
+    )
+
+    port = _free_port()
+    config = StateEstimationSilaServerConfig(
+        camera_data_path=camera_dir,
+        host="127.0.0.1",
+        port=port,
+    )
+    server = Server(config)
+    server.start_insecure(config.host, config.port, enable_discovery=False)
+    try:
+        client = Client(config.host, config.port, insecure=True)
+        assert client.StateEstimationProvider.CurrentAnalysis.get() == (
+            '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},"ts":1.0}'
+        )
+    finally:
+        server.stop()

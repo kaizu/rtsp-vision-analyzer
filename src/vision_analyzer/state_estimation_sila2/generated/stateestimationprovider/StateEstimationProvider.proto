@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+import "SiLAFramework.proto";
+
+package sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1;
+
+/* Provides the latest state estimation analysis as a JSON string. */
+service StateEstimationProvider {
+  /* The most recent state estimation result serialized as JSON. */
+  rpc Subscribe_CurrentAnalysis (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Subscribe_CurrentAnalysis_Parameters) returns (stream sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Subscribe_CurrentAnalysis_Responses) {}
+}
+
+/* Parameters for CurrentAnalysis */
+message Subscribe_CurrentAnalysis_Parameters {
+}
+
+/* Responses of CurrentAnalysis */
+message Subscribe_CurrentAnalysis_Responses {
+  sila2.org.silastandard.String CurrentAnalysis = 1;  /* The most recent state estimation result serialized as JSON. */
+}

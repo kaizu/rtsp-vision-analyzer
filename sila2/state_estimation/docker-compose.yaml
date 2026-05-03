@@ -1,0 +1,17 @@
+services:
+  state-estimation-sila2:
+    build:
+      context: ../..
+      dockerfile: sila2/state_estimation/Dockerfile
+    image: vision-analyzer-state-estimation-sila2:latest
+    environment:
+      VISION_CAMERA_DATA_PATH: /camera_data
+      SILA_SERVER_HOST: 0.0.0.0
+      SILA_SERVER_PORT: ${SILA_SERVER_PORT:-50051}
+      SILA_SERVER_NAME: ${SILA_SERVER_NAME:-StateEstimation}
+      SILA_SERVER_DESCRIPTION: ${SILA_SERVER_DESCRIPTION:-State estimation SiLA2 server}
+      SILA_ENABLE_DISCOVERY: ${SILA_ENABLE_DISCOVERY:-false}
+    volumes:
+      - ${VISION_CAMERA_DATA_HOST_PATH:?Set VISION_CAMERA_DATA_HOST_PATH to a camera_data directory}:/camera_data:ro
+    ports:
+      - "${SILA_SERVER_PORT:-50051}:${SILA_SERVER_PORT:-50051}"

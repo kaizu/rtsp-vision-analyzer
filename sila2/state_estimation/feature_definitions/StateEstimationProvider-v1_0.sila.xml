@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Feature SiLA2Version="1.0" FeatureVersion="1.0" Originator="com.kaizu"
+         Category="visionanalyzer"
+         xmlns="http://www.sila-standard.org"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.sila-standard.org https://gitlab.com/SiLA2/sila_base/raw/master/schema/FeatureDefinition.xsd">
+    <Identifier>StateEstimationProvider</Identifier>
+    <DisplayName>State Estimation Provider</DisplayName>
+    <Description>Provides the latest state estimation analysis as a JSON string.</Description>
+    <Property>
+        <Identifier>CurrentAnalysis</Identifier>
+        <DisplayName>Current Analysis</DisplayName>
+        <Description>The most recent state estimation result serialized as JSON.</Description>
+        <Observable>Yes</Observable>
+        <DataType>
+            <Basic>String</Basic>
+        </DataType>
+    </Property>
+</Feature>

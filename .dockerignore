@@ -1,0 +1,11 @@
+.git
+.venv
+__pycache__
+*.pyc
+/external
+/box_counting_server
+/state_estimation_server
+/shared
+/apps
+/data
+/tmp
