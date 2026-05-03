@@ -10,7 +10,6 @@ import pytest
 
 from vision_analyzer.state_estimation_sila2 import Client
 
-
 pytestmark = pytest.mark.integration
 
 
@@ -38,7 +37,7 @@ def test_compose_smoke(tmp_path):
     writer.release()
 
     (camera_dir / "config.toml").write_text(
-        '\n'.join(
+        "\n".join(
             [
                 'name = "Camera 203"',
                 f'url = "/camera_data/{video_path.name}"',
@@ -91,5 +90,10 @@ def test_compose_smoke(tmp_path):
         payload = client.StateEstimationProvider.CurrentAnalysis.get()
         assert '"camera_id":"camera_203"' in payload
         assert '"description":"Plate is detected"' in payload
+        assert client.StateEstimationProvider.AnalysisRateHz.get() == 1.0
+        assert (
+            client.StateEstimationProvider.RtspUrl.get()
+            == f"/camera_data/{video_path.name}"
+        )
     finally:
         subprocess.run(down_args, check=True, env=env)

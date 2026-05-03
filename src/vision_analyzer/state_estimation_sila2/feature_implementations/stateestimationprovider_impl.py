@@ -5,7 +5,10 @@ import contextlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from sila2.server import MetadataDict
+
 from ..generated.stateestimationprovider import StateEstimationProviderBase
+from ..runtime import SingleCameraStateEstimationRuntime
 from ..runtime_adapter import StateEstimationRuntimeAdapter
 
 if TYPE_CHECKING:
@@ -21,11 +24,23 @@ class StateEstimationProviderImpl(StateEstimationProviderBase):
         adapter: StateEstimationRuntimeAdapter | None = None,
     ) -> None:
         super().__init__(parent_server=parent_server)
+        self.camera_data_path = camera_data_path
         self.adapter = adapter or StateEstimationRuntimeAdapter(
             camera_data_path,
             on_payload=self.update_CurrentAnalysis,
         )
         self.update_CurrentAnalysis(self.adapter.current_payload())
+
+    def get_AnalysisRateHz(self, *, metadata: MetadataDict) -> float:
+        del metadata
+        return float(self._load_camera_data().analysis.rate_hz)
+
+    def get_RtspUrl(self, *, metadata: MetadataDict) -> str:
+        del metadata
+        config = self._load_camera_data()
+        if config.url is None:
+            raise ValueError("camera config is missing url")
+        return config.url
 
     def start(self) -> None:
         super().start()
@@ -41,3 +56,8 @@ class StateEstimationProviderImpl(StateEstimationProviderBase):
         with contextlib.suppress(Exception):
             self.adapter.stop()
         super().stop()
+
+    def _load_camera_data(self):
+        return SingleCameraStateEstimationRuntime._load_camera_data(
+            self.camera_data_path / "config.toml"
+        )

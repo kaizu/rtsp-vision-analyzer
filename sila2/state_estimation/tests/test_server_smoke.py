@@ -6,7 +6,9 @@ import socket
 import pytest
 
 from vision_analyzer.state_estimation_sila2 import Client, Server
-from vision_analyzer.state_estimation_sila2.config import StateEstimationSilaServerConfig
+from vision_analyzer.state_estimation_sila2.config import (
+    StateEstimationSilaServerConfig,
+)
 
 pytestmark = pytest.mark.integration
 
@@ -24,6 +26,20 @@ def _free_port() -> int:
 def test_server_exposes_current_analysis_with_fake_adapter(tmp_path, monkeypatch):
     camera_dir = tmp_path / "camera_203"
     camera_dir.mkdir()
+    (camera_dir / "config.toml").write_text(
+        "\n".join(
+            [
+                'name = "Camera 203"',
+                'url = "rtsp://example.local/stream"',
+                "reconnect_max_delay = 5",
+                "",
+                "[analysis]",
+                "rate_hz = 2.5",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
 
     class FakeAdapter:
         def __init__(self, *_args, **_kwargs):
@@ -59,6 +75,11 @@ def test_server_exposes_current_analysis_with_fake_adapter(tmp_path, monkeypatch
         assert client.StateEstimationProvider.CurrentAnalysis.get() == (
             '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},'
             '"states":{"exists":{"description":"Plate is detected"}},"ts":1.0}'
+        )
+        assert client.StateEstimationProvider.AnalysisRateHz.get() == 2.5
+        assert (
+            client.StateEstimationProvider.RtspUrl.get()
+            == "rtsp://example.local/stream"
         )
     finally:
         server.stop()

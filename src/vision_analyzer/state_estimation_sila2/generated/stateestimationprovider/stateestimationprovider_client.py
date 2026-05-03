@@ -9,39 +9,26 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    
 
-    
-
-    
-    
-    from sila2.client import ClientObservableProperty
-    
-    
-    
-    
-
-    
-
-    
+    from sila2.client import ClientObservableProperty, ClientUnobservableProperty
 
 
 class StateEstimationProviderClient:
     """
     Provides the latest state estimation analysis as a JSON string.
     """
-    
-    
 
-    
+    AnalysisRateHz: ClientUnobservableProperty[float]
+    """
+    The configured value of analysis.rate_hz from config.toml for this camera_data directory.
+    """
+
+    RtspUrl: ClientUnobservableProperty[str]
+    """
+    The configured RTSP URL from config.toml for this camera_data directory.
+    """
+
     CurrentAnalysis: ClientObservableProperty[str]
     """
     The most recent state estimation result serialized as JSON.
     """
-    
-
-    
-
-    
-
-    

@@ -8,6 +8,10 @@ package sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1;
 service StateEstimationProvider {
   /* The most recent state estimation result serialized as JSON. */
   rpc Subscribe_CurrentAnalysis (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Subscribe_CurrentAnalysis_Parameters) returns (stream sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Subscribe_CurrentAnalysis_Responses) {}
+  /* The configured value of analysis.rate_hz from config.toml for this camera_data directory. */
+  rpc Get_AnalysisRateHz (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Get_AnalysisRateHz_Parameters) returns (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Get_AnalysisRateHz_Responses) {}
+  /* The configured RTSP URL from config.toml for this camera_data directory. */
+  rpc Get_RtspUrl (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Get_RtspUrl_Parameters) returns (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Get_RtspUrl_Responses) {}
 }
 
 /* Parameters for CurrentAnalysis */
@@ -17,4 +21,22 @@ message Subscribe_CurrentAnalysis_Parameters {
 /* Responses of CurrentAnalysis */
 message Subscribe_CurrentAnalysis_Responses {
   sila2.org.silastandard.String CurrentAnalysis = 1;  /* The most recent state estimation result serialized as JSON. */
+}
+
+/* Parameters for AnalysisRateHz */
+message Get_AnalysisRateHz_Parameters {
+}
+
+/* Responses of AnalysisRateHz */
+message Get_AnalysisRateHz_Responses {
+  sila2.org.silastandard.Real AnalysisRateHz = 1;  /* The configured value of analysis.rate_hz from config.toml for this camera_data directory. */
+}
+
+/* Parameters for RtspUrl */
+message Get_RtspUrl_Parameters {
+}
+
+/* Responses of RtspUrl */
+message Get_RtspUrl_Responses {
+  sila2.org.silastandard.String RtspUrl = 1;  /* The configured RTSP URL from config.toml for this camera_data directory. */
 }

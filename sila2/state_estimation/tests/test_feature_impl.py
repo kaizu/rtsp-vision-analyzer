@@ -34,15 +34,31 @@ class FakeAdapter:
 def test_feature_impl_updates_property_from_adapter(tmp_path: Path):
     server = DummyServer()
     adapter = FakeAdapter()
+    camera_dir = tmp_path / "camera_203"
+    camera_dir.mkdir()
+    (camera_dir / "config.toml").write_text(
+        "\n".join(
+            [
+                'name = "Camera 203"',
+                'url = "rtsp://example.local/stream"',
+                "reconnect_max_delay = 5",
+                "",
+                "[analysis]",
+                "rate_hz = 2.5",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
     impl = StateEstimationProviderImpl(
-        server,
-        camera_data_path=tmp_path / "camera_203",
-        adapter=adapter,
+        server, camera_data_path=camera_dir, adapter=adapter
     )
 
     impl.start()
     assert adapter.started is True
     assert impl.current_CurrentAnalysis == adapter.current_payload()
+    assert impl.get_AnalysisRateHz(metadata={}) == 2.5
+    assert impl.get_RtspUrl(metadata={}) == "rtsp://example.local/stream"
     impl.stop()
     assert adapter.stopped is True
     server.child_task_executor.shutdown(wait=False)

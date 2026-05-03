@@ -16,4 +16,22 @@
             <Basic>String</Basic>
         </DataType>
     </Property>
+    <Property>
+        <Identifier>AnalysisRateHz</Identifier>
+        <DisplayName>Analysis Rate Hz</DisplayName>
+        <Description>The configured value of analysis.rate_hz from config.toml for this camera_data directory.</Description>
+        <Observable>No</Observable>
+        <DataType>
+            <Basic>Real</Basic>
+        </DataType>
+    </Property>
+    <Property>
+        <Identifier>RtspUrl</Identifier>
+        <DisplayName>RTSP URL</DisplayName>
+        <Description>The configured RTSP URL from config.toml for this camera_data directory.</Description>
+        <Observable>No</Observable>
+        <DataType>
+            <Basic>String</Basic>
+        </DataType>
+    </Property>
 </Feature>

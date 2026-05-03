@@ -49,6 +49,11 @@ Use `--once` to fetch a single value and exit, or `--raw` to print the JSON stri
 
 `CurrentAnalysis` includes the latest ROI probabilities and a top-level `states` object that carries each state's configured `description`.
 
+The server also exposes two unobservable properties:
+
+- `AnalysisRateHz`: the configured `analysis.rate_hz` value from `config.toml`
+- `RtspUrl`: the configured RTSP URL from `config.toml`
+
 ## Tests
 
 Install test dependencies:
