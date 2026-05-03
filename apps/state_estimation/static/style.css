@@ -1,0 +1,261 @@
+:root {
+  --bg: #f1efe8;
+  --panel: rgba(255, 251, 245, 0.88);
+  --panel-border: rgba(58, 53, 44, 0.12);
+  --ink: #1d2a2a;
+  --muted: #5b635f;
+  --accent: #a13d2d;
+  --accent-2: #20595d;
+  --accent-3: #c58f2b;
+  --shadow: 0 20px 40px rgba(39, 28, 18, 0.08);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  color: var(--ink);
+  font-family: "Segoe UI Variable", "Avenir Next", sans-serif;
+  background:
+    radial-gradient(circle at top left, rgba(161, 61, 45, 0.15), transparent 28%),
+    radial-gradient(circle at top right, rgba(32, 89, 93, 0.14), transparent 32%),
+    linear-gradient(180deg, #f7f3eb 0%, var(--bg) 100%);
+}
+
+.layout {
+  width: min(1200px, calc(100vw - 32px));
+  margin: 0 auto;
+  padding: 28px 0 48px;
+}
+
+.hero,
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--panel-border);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+}
+
+.hero {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 28px;
+  margin-bottom: 20px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--accent);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+h1,
+h2 {
+  margin: 0;
+  font-family: "Georgia", "Iowan Old Style", serif;
+  font-weight: 600;
+}
+
+h1 {
+  font-size: clamp(2rem, 5vw, 3.6rem);
+  line-height: 0.95;
+}
+
+.hero-copy,
+.muted {
+  color: var(--muted);
+}
+
+.hero-copy {
+  max-width: 42rem;
+  margin: 12px 0 0;
+}
+
+.status-panel {
+  min-width: 260px;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  padding: 18px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, rgba(29, 42, 42, 0.95), rgba(47, 34, 27, 0.9));
+  color: #f9f5ef;
+}
+
+.status-panel span {
+  display: block;
+  color: rgba(249, 245, 239, 0.65);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.status-panel strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 1rem;
+  word-break: break-all;
+}
+
+.panel {
+  padding: 22px;
+  margin-bottom: 20px;
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.preview-shell {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 18px;
+  background: #151515;
+}
+
+#preview {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+#roi-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+}
+
+.reference-actions {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  margin-bottom: 18px;
+}
+
+.action-card,
+.reference-card {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(58, 53, 44, 0.08);
+  border-radius: 18px;
+  padding: 16px;
+}
+
+.reference-list {
+  display: grid;
+  gap: 14px;
+}
+
+.reference-card {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.reference-card img {
+  width: 132px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 14px;
+  background: #ddd;
+}
+
+.reference-meta h3 {
+  margin: 0 0 10px;
+}
+
+.row,
+.slider-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.slider-row {
+  margin-top: 12px;
+}
+
+label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+input[type="text"],
+select,
+input[type="file"] {
+  min-height: 42px;
+  border: 1px solid rgba(58, 53, 44, 0.18);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.95);
+}
+
+select {
+  min-width: 220px;
+}
+
+input[type="range"] {
+  flex: 1 1 220px;
+}
+
+button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 18px;
+  font-weight: 700;
+  color: #fff7f1;
+  background: linear-gradient(135deg, var(--accent), #c56d31);
+  cursor: pointer;
+}
+
+button.secondary {
+  background: linear-gradient(135deg, var(--accent-2), #2b7882);
+}
+
+button.danger {
+  background: linear-gradient(135deg, #8b1d2c, #b73238);
+}
+
+.chart {
+  width: 100%;
+  overflow-x: auto;
+}
+
+@media (max-width: 800px) {
+  .layout {
+    width: min(100vw - 20px, 1200px);
+    padding-top: 20px;
+  }
+
+  .hero,
+  .reference-card {
+    grid-template-columns: 1fr;
+  }
+
+  .status-panel {
+    min-width: 0;
+  }
+
+  .reference-card img {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+  }
+}
