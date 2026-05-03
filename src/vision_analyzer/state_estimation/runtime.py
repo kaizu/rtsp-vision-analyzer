@@ -21,7 +21,6 @@ from vision_analyzer.state_estimation.config import (
 )
 from vision_analyzer.state_estimation.pipeline import AnalysisLoop
 
-
 ResultCallback = Callable[[dict[str, Any]], Awaitable[None] | None]
 
 
@@ -62,7 +61,9 @@ class StateEstimationRuntime:
             broadcaster=self._publish_result,
             config_provider=self.get_config,
         )
-        self._analysis_task = asyncio.create_task(loop.run(), name="state-estimation-loop")
+        self._analysis_task = asyncio.create_task(
+            loop.run(), name="state-estimation-loop"
+        )
 
     async def stop(self) -> None:
         if self._analysis_task is not None:
@@ -137,13 +138,17 @@ class StateEstimationRuntime:
             has_existing_file = camera_path.exists()
             if has_existing_file:
                 if legacy_payload is not None:
-                    camera_data = self._sanitize_camera_data(load_camera_data(camera_path))
+                    camera_data = self._sanitize_camera_data(
+                        load_camera_data(camera_path)
+                    )
                     merged_camera = merge_camera_data(
                         CameraEntry.model_validate(legacy_payload),
                         camera_data,
                     )
                 else:
-                    camera_data = self._sanitize_camera_data(load_camera_data(camera_path))
+                    camera_data = self._sanitize_camera_data(
+                        load_camera_data(camera_path)
+                    )
                     if camera_data.url is None:
                         raise ValueError(
                             f"camera config for {camera_id} is missing a valid RTSP url"
@@ -158,6 +163,7 @@ class StateEstimationRuntime:
                         )
                     merged_camera = CameraEntry(
                         name=camera_data.name,
+                        description=camera_data.description or "",
                         url=camera_data.url,
                         reconnect_max_delay=camera_data.reconnect_max_delay,
                         analysis=camera_data.analysis,

@@ -21,11 +21,13 @@ class StateEstimationRuntimeAdapter:
         camera_data_path: Path,
         *,
         on_payload: Callable[[str], None],
-        runtime_factory: Callable[
-            [Path, Callable[[dict], None]],
-            "SingleCameraStateEstimationRuntime",
-        ]
-        | None = None,
+        runtime_factory: (
+            Callable[
+                [Path, Callable[[dict], None]],
+                "SingleCameraStateEstimationRuntime",
+            ]
+            | None
+        ) = None,
     ) -> None:
         self.camera_data_path = camera_data_path
         self.camera_id = camera_data_path.name
@@ -41,6 +43,7 @@ class StateEstimationRuntimeAdapter:
         self._latest_payload = dump_analysis_payload(
             camera_id=self.camera_id,
             camera_name=self.camera_id,
+            camera_description="",
             result=None,
         )
         self._on_payload(self._latest_payload)
@@ -57,7 +60,9 @@ class StateEstimationRuntimeAdapter:
         self._thread.start()
         self._started.wait(timeout=30.0)
         if self._startup_error is not None:
-            raise RuntimeError("failed to start runtime adapter") from self._startup_error
+            raise RuntimeError(
+                "failed to start runtime adapter"
+            ) from self._startup_error
         if not self._started.is_set():
             raise TimeoutError("runtime adapter startup timed out")
 
@@ -115,10 +120,12 @@ class StateEstimationRuntimeAdapter:
     ) -> None:
         camera = runtime.active_camera()
         camera_name = camera.name if camera is not None else self.camera_id
+        camera_description = camera.description if camera is not None else ""
         states = camera.states if camera is not None else None
         payload = dump_analysis_payload(
             camera_id=self.camera_id,
             camera_name=camera_name,
+            camera_description=camera_description,
             result=result,
             states=states,
         )

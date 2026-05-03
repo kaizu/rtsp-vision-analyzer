@@ -105,6 +105,10 @@ h1 {
   word-break: break-all;
 }
 
+#camera-description-summary {
+  white-space: pre-wrap;
+}
+
 .panel {
   padding: 22px;
   margin-bottom: 20px;

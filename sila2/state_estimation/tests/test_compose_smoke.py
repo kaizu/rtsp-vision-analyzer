@@ -40,6 +40,7 @@ def test_compose_smoke(tmp_path):
         "\n".join(
             [
                 'name = "Camera 203"',
+                'description = "Monitors the incubator shelf."',
                 f'url = "/camera_data/{video_path.name}"',
                 "reconnect_max_delay = 5",
                 "",
@@ -89,6 +90,7 @@ def test_compose_smoke(tmp_path):
         client = Client("127.0.0.1", 50071, insecure=True)
         payload = client.StateEstimationProvider.CurrentAnalysis.get()
         assert '"camera_id":"camera_203"' in payload
+        assert '"camera_description":"Monitors the incubator shelf."' in payload
         assert '"description":"Plate is detected"' in payload
         assert client.StateEstimationProvider.AnalysisRateHz.get() == 1.0
         assert (

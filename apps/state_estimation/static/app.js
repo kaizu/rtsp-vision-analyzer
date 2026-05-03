@@ -31,6 +31,7 @@ const els = {
   addCameraBtn: document.getElementById("add-camera-btn"),
   cameraNameInput: document.getElementById("camera-name-input"),
   cameraUrlInput: document.getElementById("camera-url-input"),
+  cameraDescriptionInput: document.getElementById("camera-description-input"),
   currentStateName: document.getElementById("current-state-name"),
   captureReferenceBtn: document.getElementById("capture-reference-btn"),
   uploadStateName: document.getElementById("upload-state-name"),
@@ -41,6 +42,7 @@ const els = {
   chartStatus: document.getElementById("chart-status"),
   cameraName: document.getElementById("camera-name"),
   cameraUrl: document.getElementById("camera-url"),
+  cameraDescriptionSummary: document.getElementById("camera-description-summary"),
   analysisRate: document.getElementById("analysis-rate"),
   historyWindow: document.getElementById("history-window"),
 };
@@ -253,6 +255,8 @@ function renderCameraSelect() {
     els.cameraSelect.disabled = true;
     els.activateCameraBtn.disabled = true;
     els.deleteCameraBtn.disabled = true;
+    els.cameraDescriptionInput.disabled = true;
+    els.cameraDescriptionInput.value = "";
     return;
   }
 
@@ -267,6 +271,7 @@ function renderCameraSelect() {
   els.cameraSelect.disabled = false;
   els.activateCameraBtn.disabled = false;
   els.deleteCameraBtn.disabled = false;
+  els.cameraDescriptionInput.disabled = false;
 }
 
 function renderRoiControls() {
@@ -308,6 +313,8 @@ async function loadConfig() {
   const camera = activeCamera();
   els.cameraName.textContent = camera?.name || "-";
   els.cameraUrl.textContent = camera?.url || "-";
+  els.cameraDescriptionSummary.textContent = camera?.description || "-";
+  els.cameraDescriptionInput.value = camera?.description || "";
   els.analysisRate.textContent = camera ? `${camera.analysis.rate_hz.toFixed(1)} Hz` : "-";
   els.historyWindow.textContent = `${state.config.history.seconds} sec`;
   drawRoi();
@@ -809,6 +816,31 @@ function setupRoiEditor() {
 }
 
 function setupCameraActions() {
+  els.cameraDescriptionInput.addEventListener("change", async () => {
+    const cameraId = activeCameraId();
+    if (!cameraId) {
+      return;
+    }
+    state.config = await fetchJSON("/api/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        cameras: {
+          [cameraId]: {
+            description: els.cameraDescriptionInput.value,
+          },
+        },
+      }),
+    });
+    renderCameraSelect();
+    const camera = activeCamera();
+    els.cameraName.textContent = camera?.name || "-";
+    els.cameraUrl.textContent = camera?.url || "-";
+    els.cameraDescriptionSummary.textContent = camera?.description || "-";
+    els.analysisRate.textContent = camera ? `${camera.analysis.rate_hz.toFixed(1)} Hz` : "-";
+    els.historyWindow.textContent = `${state.config.history.seconds} sec`;
+  });
+
   els.activateCameraBtn.addEventListener("click", async () => {
     const cameraId = els.cameraSelect.value;
     if (!cameraId || cameraId === activeCameraId()) {

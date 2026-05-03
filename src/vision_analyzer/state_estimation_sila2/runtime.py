@@ -21,7 +21,6 @@ from vision_analyzer.state_estimation.config import (
 )
 from vision_analyzer.state_estimation.pipeline import AnalysisLoop
 
-
 ResultCallback = Callable[[dict[str, Any]], Awaitable[None] | None]
 
 
@@ -116,6 +115,7 @@ class SingleCameraStateEstimationRuntime:
             cameras={
                 self.camera_id: CameraEntry(
                     name=self.camera_data.name,
+                    description=self.camera_data.description or "",
                     url=self.camera_data.url,
                     reconnect_max_delay=reconnect_max_delay,
                     analysis=self.camera_data.analysis,

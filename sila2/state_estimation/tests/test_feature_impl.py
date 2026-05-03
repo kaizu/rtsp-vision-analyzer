@@ -26,8 +26,8 @@ class FakeAdapter:
 
     def current_payload(self) -> str:
         return (
-            '{"camera_id":"camera_203","camera_name":"Camera 203","estimates":[],'
-            '"ts":null}'
+            '{"camera_description":"Monitors the incubator shelf.","camera_id":"camera_203",'
+            '"camera_name":"Camera 203","estimates":[],"ts":null}'
         )
 
 
@@ -40,6 +40,7 @@ def test_feature_impl_updates_property_from_adapter(tmp_path: Path):
         "\n".join(
             [
                 'name = "Camera 203"',
+                'description = "Monitors the incubator shelf."',
                 'url = "rtsp://example.local/stream"',
                 "reconnect_max_delay = 5",
                 "",

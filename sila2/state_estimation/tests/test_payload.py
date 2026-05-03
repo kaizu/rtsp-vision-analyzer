@@ -8,6 +8,7 @@ def test_build_analysis_payload_uses_empty_result_shape():
     payload = build_analysis_payload(
         camera_id="camera_203",
         camera_name="Camera 203",
+        camera_description="Monitors the incubator shelf.",
         result=None,
         states={"exists": {"description": "Plate is detected"}},
     )
@@ -15,6 +16,7 @@ def test_build_analysis_payload_uses_empty_result_shape():
     assert payload == {
         "camera_id": "camera_203",
         "camera_name": "Camera 203",
+        "camera_description": "Monitors the incubator shelf.",
         "ts": None,
         "estimates": [],
     }
@@ -24,6 +26,7 @@ def test_dump_analysis_payload_is_stable_json():
     dumped = dump_analysis_payload(
         camera_id="camera_203",
         camera_name="Camera 203",
+        camera_description="Monitors the incubator shelf.",
         result={
             "ts": 1.25,
             "rois": {
@@ -38,7 +41,7 @@ def test_dump_analysis_payload_is_stable_json():
     )
 
     assert dumped == (
-        '{"camera_id":"camera_203","camera_name":"Camera 203","estimates":['
+        '{"camera_description":"Monitors the incubator shelf.","camera_id":"camera_203","camera_name":"Camera 203","estimates":['
         '{"description":"Plate is detected","prob":0.9,"roi":"roi_1","score":0.95,"state_name":"exists"},'
         '{"description":"None of the known states matches the observed target in this ROI.","prob":0.1,"roi":"roi_1","score":null,"state_name":"__none__"}'
         '],"ts":1.25}'

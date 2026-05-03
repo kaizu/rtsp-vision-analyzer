@@ -14,6 +14,7 @@ def test_camera_data_description_round_trip(tmp_path: Path) -> None:
     path = tmp_path / "camera_data" / "config.toml"
     config = CameraDataConfig(
         name="Camera 1",
+        description="Watches the loading bay entrance.",
         url="rtsp://example.local/stream",
         reconnect_max_delay=30.0,
         analysis=AnalysisConfig(rois={"roi_1": RoiConfig()}),
@@ -30,5 +31,6 @@ def test_camera_data_description_round_trip(tmp_path: Path) -> None:
     loaded = load_camera_data(path)
 
     assert loaded.states["open"].description == config.states["open"].description
+    assert loaded.description == config.description
     assert loaded.states["open"].threshold == config.states["open"].threshold
     assert loaded.states["open"].temperature == config.states["open"].temperature

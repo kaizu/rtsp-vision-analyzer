@@ -34,7 +34,6 @@ from vision_analyzer.state_estimation.config import (
 )
 from vision_analyzer.state_estimation.runtime import StateEstimationRuntime
 
-
 BASE_DIR = Path(__file__).resolve().parents[2]
 APP_DIR = Path(__file__).resolve().parent
 DATA_ROOT = BASE_DIR / "data" / "state_estimation"
@@ -176,7 +175,9 @@ class AppRuntime:
             ]
             remaining_ids = current["camera_ids"]
             if current.get("active_camera_id") == camera_id:
-                current["active_camera_id"] = remaining_ids[0] if remaining_ids else None
+                current["active_camera_id"] = (
+                    remaining_ids[0] if remaining_ids else None
+                )
             self.config = AppConfig.model_validate(current)
             self._persist_configs()
             self.ring.resize(history_maxlen(self.config))
@@ -228,9 +229,9 @@ class AppRuntime:
                 and state_name not in self.config.cameras[active_id].states
             ):
                 updated = self.config.model_dump(mode="python")
-                updated["cameras"][active_id].setdefault("states", {})[state_name] = (
-                    default_state_calibration().model_dump(mode="python")
-                )
+                updated["cameras"][active_id].setdefault("states", {})[
+                    state_name
+                ] = default_state_calibration().model_dump(mode="python")
                 self.config = AppConfig.model_validate(updated)
                 self._persist_configs()
 
@@ -262,7 +263,9 @@ class AppRuntime:
         await self.broadcaster.broadcast(item)
 
     def _build_core_runtime(self) -> StateEstimationRuntime:
-        return StateEstimationRuntime(self.data_root, on_result=self._handle_core_result)
+        return StateEstimationRuntime(
+            self.data_root, on_result=self._handle_core_result
+        )
 
     async def _restart_core(self) -> None:
         old_core = self.core
@@ -273,7 +276,9 @@ class AppRuntime:
     def _persist_configs(self) -> None:
         save_config(self.config_path, self.config)
         for camera_id, camera in self.config.cameras.items():
-            save_camera_data(self.camera_config_path(camera_id), camera_data_from_entry(camera))
+            save_camera_data(
+                self.camera_config_path(camera_id), camera_data_from_entry(camera)
+            )
 
     def _load_camera_configs(self) -> None:
         current = self.config.model_dump(mode="python")
@@ -287,13 +292,17 @@ class AppRuntime:
             has_existing_file = camera_path.exists()
             if has_existing_file:
                 if legacy_payload is not None:
-                    camera_data = self._sanitize_camera_data(load_camera_data(camera_path))
+                    camera_data = self._sanitize_camera_data(
+                        load_camera_data(camera_path)
+                    )
                     merged_camera = merge_camera_data(
                         CameraEntry.model_validate(legacy_payload),
                         camera_data,
                     )
                 else:
-                    camera_data = self._sanitize_camera_data(load_camera_data(camera_path))
+                    camera_data = self._sanitize_camera_data(
+                        load_camera_data(camera_path)
+                    )
                     if camera_data.url is None:
                         raise ValueError(
                             f"camera config for {camera_id} is missing a valid RTSP url"
@@ -308,6 +317,7 @@ class AppRuntime:
                         )
                     merged_camera = CameraEntry(
                         name=camera_data.name,
+                        description=camera_data.description or "",
                         url=camera_data.url,
                         reconnect_max_delay=camera_data.reconnect_max_delay,
                         analysis=camera_data.analysis,
@@ -338,7 +348,9 @@ class AppRuntime:
 
     def _migrate_legacy_storage(self) -> None:
         if self.legacy_references_dir.exists():
-            for legacy_dir in sorted(path for path in self.legacy_references_dir.iterdir() if path.is_dir()):
+            for legacy_dir in sorted(
+                path for path in self.legacy_references_dir.iterdir() if path.is_dir()
+            ):
                 target_dir = self.camera_dir(legacy_dir.name)
                 self._merge_directory(legacy_dir, target_dir)
 

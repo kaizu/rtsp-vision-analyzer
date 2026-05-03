@@ -47,7 +47,7 @@ uv run python sila2/state_estimation/examples/stream_current_analysis.py --host 
 
 Use `--once` to fetch a single value and exit, or `--raw` to print the JSON string without reformatting it.
 
-`CurrentAnalysis` includes an `estimates` array. Each item contains `roi`, `prob`, `state_name`, `score`, and `description`. The reserved state name `__none__` represents the case where none of the known states matches the observed target in that ROI.
+`CurrentAnalysis` includes `camera_id`, `camera_name`, `camera_description`, and an `estimates` array. Each estimate item contains `roi`, `prob`, `state_name`, `score`, and `description`. The reserved state name `__none__` represents the case where none of the known states matches the observed target in that ROI.
 
 The server also exposes two unobservable properties:
 

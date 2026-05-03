@@ -8,7 +8,6 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-
 STATE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 CAMERA_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
 ROI_NAME_RE = re.compile(r"^[A-Za-z0-9_-]{1,32}$")
@@ -74,6 +73,7 @@ class CameraEntry(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1, max_length=64)
+    description: str = ""
     url: str = Field(min_length=1)
     reconnect_max_delay: float = Field(default=30.0, ge=1.0)
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
@@ -90,6 +90,7 @@ class CameraDataConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = Field(default=None, min_length=1, max_length=64)
+    description: str | None = None
     url: str | None = Field(default=None, min_length=1)
     reconnect_max_delay: float | None = Field(default=None, ge=1.0)
     analysis: AnalysisConfig = Field(default_factory=AnalysisConfig)
@@ -196,9 +197,12 @@ def save_camera_data(path: Path, config: CameraDataConfig) -> None:
 def camera_data_from_entry(camera: CameraEntry) -> CameraDataConfig:
     return CameraDataConfig(
         name=camera.name,
+        description=camera.description,
         url=camera.url,
         reconnect_max_delay=camera.reconnect_max_delay,
-        analysis=AnalysisConfig.model_validate(camera.analysis.model_dump(mode="python")),
+        analysis=AnalysisConfig.model_validate(
+            camera.analysis.model_dump(mode="python")
+        ),
         states={
             name: StateCalibration.model_validate(state.model_dump(mode="python"))
             for name, state in camera.states.items()
@@ -209,6 +213,9 @@ def camera_data_from_entry(camera: CameraEntry) -> CameraDataConfig:
 def merge_camera_data(camera: CameraEntry, data: CameraDataConfig) -> CameraEntry:
     merged = camera.model_dump(mode="python")
     merged["name"] = data.name if data.name is not None else camera.name
+    merged["description"] = (
+        data.description if data.description is not None else camera.description
+    )
     merged["url"] = data.url if data.url is not None else camera.url
     merged["reconnect_max_delay"] = (
         data.reconnect_max_delay
@@ -281,12 +288,14 @@ def dumps_camera_data(config: CameraDataConfig) -> str:
         *(
             [
                 f'name = "{_escape(config.name)}"',
+                f'description = "{_escape(config.description)}"',
                 f'url = "{_escape(config.url)}"',
                 f"reconnect_max_delay = {_fmt_float(config.reconnect_max_delay)}",
                 "",
             ]
             if (
                 config.name is not None
+                and config.description is not None
                 and config.url is not None
                 and config.reconnect_max_delay is not None
             )
@@ -344,7 +353,9 @@ def _migrate_legacy_config(data: dict[str, Any]) -> dict[str, Any]:
         if "active_camera_id" not in migrated:
             migrated["active_camera_id"] = app.get("active_camera_id")
         if "camera_ids" not in migrated:
-            migrated["camera_ids"] = app.get("camera_ids", sorted(migrated.get("cameras", {})))
+            migrated["camera_ids"] = app.get(
+                "camera_ids", sorted(migrated.get("cameras", {}))
+            )
         migrated.pop("app", None)
         migrated.setdefault("cameras", {})
         for camera in migrated["cameras"].values():

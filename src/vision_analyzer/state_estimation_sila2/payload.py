@@ -65,6 +65,7 @@ def build_analysis_payload(
     *,
     camera_id: str,
     camera_name: str,
+    camera_description: str,
     result: dict[str, Any] | None,
     states: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -72,6 +73,7 @@ def build_analysis_payload(
         return {
             "camera_id": camera_id,
             "camera_name": camera_name,
+            "camera_description": camera_description,
             "ts": None,
             "estimates": [],
         }
@@ -79,6 +81,7 @@ def build_analysis_payload(
     return {
         "camera_id": camera_id,
         "camera_name": camera_name,
+        "camera_description": camera_description,
         "ts": result.get("ts"),
         "estimates": _build_estimates(result, states),
     }
@@ -88,12 +91,14 @@ def dump_analysis_payload(
     *,
     camera_id: str,
     camera_name: str,
+    camera_description: str,
     result: dict[str, Any] | None,
     states: dict[str, Any] | None = None,
 ) -> str:
     payload = build_analysis_payload(
         camera_id=camera_id,
         camera_name=camera_name,
+        camera_description=camera_description,
         result=result,
         states=states,
     )
