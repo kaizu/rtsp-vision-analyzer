@@ -7,7 +7,7 @@ from collections.abc import Callable
 import numpy as np
 
 from box_counting_server.server.camera_config import CameraConfig, RoiConfig
-from shared.ring import Ring
+from vision_analyzer.shared.ring import Ring
 
 
 def crop_frame(frame: np.ndarray, roi: RoiConfig) -> np.ndarray | None:

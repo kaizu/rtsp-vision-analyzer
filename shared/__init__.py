@@ -1,4 +1,4 @@
-from shared.camera import CameraWorker
-from shared.ring import Ring
+from vision_analyzer.shared.camera import CameraWorker
+from vision_analyzer.shared.ring import Ring
 
 __all__ = ["CameraWorker", "Ring"]

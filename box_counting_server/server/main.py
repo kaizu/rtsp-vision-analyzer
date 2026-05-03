@@ -25,8 +25,8 @@ from box_counting_server.server.routes_api import router as api_router
 from box_counting_server.server.routes_preview import router as preview_router
 from box_counting_server.server.routes_ws import MetricsBroadcaster, router as ws_router
 from box_counting_server.server.undistort import FrameUndistorter
-from shared.camera import CameraWorker
-from shared.ring import Ring
+from vision_analyzer.shared.camera import CameraWorker
+from vision_analyzer.shared.ring import Ring
 
 
 BASE_DIR = Path(__file__).resolve().parents[1]

@@ -1,3 +1,3 @@
-from shared.camera import CameraWorker
+from vision_analyzer.shared.camera import CameraWorker
 
 __all__ = ["CameraWorker"]
