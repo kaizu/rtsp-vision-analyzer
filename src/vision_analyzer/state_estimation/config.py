@@ -235,13 +235,16 @@ def get_active_camera(config: AppConfig) -> CameraEntry | None:
 
 def dumps_config(config: AppConfig) -> str:
     lines: list[str] = []
+    camera_ids_text = ", ".join(
+        f'"{_escape(camera_id)}"' for camera_id in config.camera_ids
+    )
 
     if config.active_camera_id is not None:
         lines.extend(
             [
                 "[app]",
                 f'active_camera_id = "{_escape(config.active_camera_id)}"',
-                f"camera_ids = [{', '.join(f'\"{_escape(camera_id)}\"' for camera_id in config.camera_ids)}]",
+                f"camera_ids = [{camera_ids_text}]",
                 "",
             ]
         )
@@ -249,7 +252,7 @@ def dumps_config(config: AppConfig) -> str:
         lines.extend(
             [
                 "[app]",
-                f"camera_ids = [{', '.join(f'\"{_escape(camera_id)}\"' for camera_id in config.camera_ids)}]",
+                f"camera_ids = [{camera_ids_text}]",
                 "",
             ]
         )
