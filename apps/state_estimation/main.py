@@ -37,7 +37,7 @@ from vision_analyzer.state_estimation.runtime import StateEstimationRuntime
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 APP_DIR = Path(__file__).resolve().parent
-DATA_ROOT = BASE_DIR / "state_estimation_server"
+DATA_ROOT = BASE_DIR / "data" / "state_estimation"
 
 
 class AppRuntime:

@@ -1,9 +1,11 @@
 # Vision Analyzer
 
-This repository contains two separate FastAPI apps:
+This repository contains two separate FastAPI apps backed by a shared library:
 
-- `state_estimation_server`
-- `box_counting_server`
+- `apps/state_estimation`
+- `apps/box_counting`
+
+Shared logic lives under `src/vision_analyzer/`.
 
 Both use `uv` for Python environment management.
 
@@ -30,14 +32,15 @@ Purpose:
 - Stream state probabilities, preview, and history
 
 Files:
-- App config: `state_estimation_server/app.toml`
-- Per-camera data: `state_estimation_server/camera_data/<camera_id>/`
-- Frontend/backend code: `state_estimation_server/server/`
+- App config: `data/state_estimation/app.toml`
+- Per-camera data: `data/state_estimation/camera_data/<camera_id>/`
+- Shared logic: `src/vision_analyzer/state_estimation/`
+- Frontend/backend code: `apps/state_estimation/`
 
 Run:
 
 ```bash
-uv run uvicorn state_estimation_server.server.main:app --host 0.0.0.0 --port 8000
+uv run uvicorn apps.state_estimation.main:app --host 0.0.0.0 --port 8000
 ```
 
 Open:
@@ -53,14 +56,15 @@ Purpose:
 - Stream box count, preview, and history
 
 Files:
-- App config: `box_counting_server/app.toml`
-- Per-camera data: `box_counting_server/camera_data/<camera_id>/`
-- Frontend/backend code: `box_counting_server/server/`
+- App config: `data/box_counting/app.toml`
+- Per-camera data: `data/box_counting/camera_data/<camera_id>/`
+- Shared logic: `src/vision_analyzer/box_counting/`
+- Frontend/backend code: `apps/box_counting/`
 
 Run:
 
 ```bash
-uv run uvicorn box_counting_server.server.main:app --host 0.0.0.0 --port 8001
+uv run uvicorn apps.box_counting.main:app --host 0.0.0.0 --port 8001
 ```
 
 Open:
@@ -71,6 +75,7 @@ http://127.0.0.1:8001/
 
 ## Notes
 
-- Each app stores its own camera data inside its own folder.
+- Each app reads its own data from `data/`.
+- Shared logic lives in `src/vision_analyzer/`, while HTTP entrypoints live in `apps/`.
 - The two apps are independent and can be run separately.
 - If you change config files manually, restart the corresponding server.

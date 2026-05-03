@@ -28,7 +28,7 @@ from vision_analyzer.shared.ring import Ring
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 APP_DIR = Path(__file__).resolve().parent
-DATA_ROOT = BASE_DIR / "box_counting_server"
+DATA_ROOT = BASE_DIR / "data" / "box_counting"
 
 
 @dataclass
