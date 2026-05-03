@@ -548,7 +548,11 @@ function renderReferences() {
   }
 
   for (const name of state.refs) {
-    const calibration = activeCamera()?.states?.[name] || { threshold: 0.85, temperature: 0.05 };
+    const calibration = activeCamera()?.states?.[name] || {
+      threshold: 0.85,
+      temperature: 0.05,
+      description: "",
+    };
     const card = document.createElement("article");
     card.className = "reference-card";
     card.innerHTML = `
@@ -568,8 +572,13 @@ function renderReferences() {
           <input type="range" min="0.01" max="0.3" step="0.005" value="${calibration.temperature}" data-field="temperature" data-state="${name}" />
           <strong>${Number(calibration.temperature).toFixed(3)}</strong>
         </div>
+        <div class="description-row">
+          <label for="description-${name}">description</label>
+          <textarea id="description-${name}" rows="3" data-field="description" data-state="${name}" placeholder="Describe what this state means."></textarea>
+        </div>
       </div>
     `;
+    card.querySelector('textarea[data-field="description"]').value = calibration.description || "";
     els.referenceList.appendChild(card);
   }
 
@@ -613,6 +622,34 @@ function renderReferences() {
       renderCameraSelect();
       renderRoiControls();
       rebuildChart();
+      renderReferences();
+    });
+  });
+
+  els.referenceList.querySelectorAll('textarea[data-field="description"]').forEach((input) => {
+    input.addEventListener("change", async () => {
+      const cameraId = activeCameraId();
+      const stateName = input.dataset.state;
+      if (!cameraId || !stateName) {
+        return;
+      }
+      state.config = await fetchJSON("/api/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cameras: {
+            [cameraId]: {
+              states: {
+                [stateName]: {
+                  description: input.value,
+                },
+              },
+            },
+          },
+        }),
+      });
+      renderCameraSelect();
+      renderRoiControls();
       renderReferences();
     });
   });

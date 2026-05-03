@@ -67,6 +67,7 @@ class StateCalibration(BaseModel):
 
     threshold: float = Field(default=0.85, ge=0.0, le=1.0)
     temperature: float = Field(default=0.05, gt=0.0, le=1.0)
+    description: str = ""
 
 
 class CameraEntry(BaseModel):
@@ -316,6 +317,7 @@ def dumps_camera_data(config: CameraDataConfig) -> str:
                 f"[states.{state_name}]",
                 f"threshold = {_fmt_float(state.threshold)}",
                 f"temperature = {_fmt_float(state.temperature)}",
+                f'description = "{_escape(state.description)}"',
                 "",
             ]
         )
@@ -397,7 +399,13 @@ def _deep_merge(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
 
 
 def _escape(value: str) -> str:
-    return value.replace("\\", "\\\\").replace('"', '\\"')
+    return (
+        value.replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\n", "\\n")
+        .replace("\r", "\\r")
+        .replace("\t", "\\t")
+    )
 
 
 def _fmt_float(value: float) -> str:
