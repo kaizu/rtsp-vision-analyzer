@@ -37,6 +37,16 @@ The mounted directory must contain:
 - `config.toml`
 - one or more reference PNG files
 
+## Sample Client
+
+The following script connects to the running SiLA2 server and keeps printing `CurrentAnalysis`:
+
+```bash
+uv run python sila2/state_estimation/examples/stream_current_analysis.py --host 127.0.0.1 --port 50051
+```
+
+Use `--once` to fetch a single value and exit, or `--raw` to print the JSON string without reformatting it.
+
 ## Tests
 
 Install test dependencies:
