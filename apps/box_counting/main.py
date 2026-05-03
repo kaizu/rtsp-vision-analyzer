@@ -8,7 +8,7 @@ import shutil
 
 import numpy as np
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 from PIL import Image
 
 from apps.box_counting.routes_api import router as api_router
@@ -223,8 +223,21 @@ app = FastAPI(title="Box Counting Server", lifespan=lifespan)
 app.include_router(api_router)
 app.include_router(ws_router)
 app.include_router(preview_router)
-app.mount(
-    "/",
-    StaticFiles(directory=APP_DIR / "static", html=True),
-    name="static",
-)
+
+
+@app.get("/", include_in_schema=False)
+async def index() -> FileResponse:
+    return FileResponse(APP_DIR / "static" / "index.html")
+
+
+@app.get("/app.js", include_in_schema=False)
+async def app_js() -> FileResponse:
+    return FileResponse(
+        APP_DIR / "static" / "app.js",
+        media_type="application/javascript",
+    )
+
+
+@app.get("/style.css", include_in_schema=False)
+async def style_css() -> FileResponse:
+    return FileResponse(APP_DIR / "static" / "style.css", media_type="text/css")
