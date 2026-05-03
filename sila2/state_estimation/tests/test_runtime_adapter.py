@@ -3,6 +3,7 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from vision_analyzer.state_estimation.config import StateCalibration
 from vision_analyzer.state_estimation_sila2.runtime_adapter import (
     StateEstimationRuntimeAdapter,
 )
@@ -10,6 +11,9 @@ from vision_analyzer.state_estimation_sila2.runtime_adapter import (
 
 class FakeCamera:
     name = "Camera 203"
+    states = {
+        "exists": StateCalibration(description="Plate is detected"),
+    }
 
 
 class FakeRuntime:
@@ -56,4 +60,5 @@ def test_runtime_adapter_emits_initial_and_updated_payloads(tmp_path: Path):
 
     assert '"ts":null' in payloads[0]
     assert '"camera_name":"Camera 203"' in payloads[-1]
+    assert '"description":"Plate is detected"' in payloads[-1]
     assert '"roi_1"' in payloads[-1]

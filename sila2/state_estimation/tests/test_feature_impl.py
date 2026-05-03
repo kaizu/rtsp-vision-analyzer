@@ -25,7 +25,10 @@ class FakeAdapter:
         self.stopped = True
 
     def current_payload(self) -> str:
-        return '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},"ts":null}'
+        return (
+            '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},'
+            '"states":{"exists":{"description":"Plate is detected"}},"ts":null}'
+        )
 
 
 def test_feature_impl_updates_property_from_adapter(tmp_path: Path):

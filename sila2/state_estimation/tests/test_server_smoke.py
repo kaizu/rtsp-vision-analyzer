@@ -27,7 +27,10 @@ def test_server_exposes_current_analysis_with_fake_adapter(tmp_path, monkeypatch
 
     class FakeAdapter:
         def __init__(self, *_args, **_kwargs):
-            self._payload = '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},"ts":1.0}'
+            self._payload = (
+                '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},'
+                '"states":{"exists":{"description":"Plate is detected"}},"ts":1.0}'
+            )
 
         def start(self) -> None:
             return None
@@ -54,7 +57,8 @@ def test_server_exposes_current_analysis_with_fake_adapter(tmp_path, monkeypatch
     try:
         client = Client(config.host, config.port, insecure=True)
         assert client.StateEstimationProvider.CurrentAnalysis.get() == (
-            '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},"ts":1.0}'
+            '{"camera_id":"camera_203","camera_name":"Camera 203","rois":{},'
+            '"states":{"exists":{"description":"Plate is detected"}},"ts":1.0}'
         )
     finally:
         server.stop()

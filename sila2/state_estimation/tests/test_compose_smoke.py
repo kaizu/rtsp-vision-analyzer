@@ -56,6 +56,7 @@ def test_compose_smoke(tmp_path):
                 "[states.exists]",
                 "threshold = 0.1",
                 "temperature = 0.1",
+                'description = "Plate is detected"',
                 "",
             ]
         ),
@@ -89,5 +90,6 @@ def test_compose_smoke(tmp_path):
         client = Client("127.0.0.1", 50071, insecure=True)
         payload = client.StateEstimationProvider.CurrentAnalysis.get()
         assert '"camera_id":"camera_203"' in payload
+        assert '"description":"Plate is detected"' in payload
     finally:
         subprocess.run(down_args, check=True, env=env)

@@ -115,10 +115,12 @@ class StateEstimationRuntimeAdapter:
     ) -> None:
         camera = runtime.active_camera()
         camera_name = camera.name if camera is not None else self.camera_id
+        states = camera.states if camera is not None else None
         payload = dump_analysis_payload(
             camera_id=self.camera_id,
             camera_name=camera_name,
             result=result,
+            states=states,
         )
         with self._lock:
             self._latest_payload = payload

@@ -47,6 +47,8 @@ uv run python sila2/state_estimation/examples/stream_current_analysis.py --host 
 
 Use `--once` to fetch a single value and exit, or `--raw` to print the JSON string without reformatting it.
 
+`CurrentAnalysis` includes the latest ROI probabilities and a top-level `states` object that carries each state's configured `description`.
+
 ## Tests
 
 Install test dependencies:
