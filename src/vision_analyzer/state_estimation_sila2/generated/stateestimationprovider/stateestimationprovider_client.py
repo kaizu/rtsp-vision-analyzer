@@ -28,6 +28,11 @@ class StateEstimationProviderClient:
     The RTSP URL of the camera stream used by the server for real-time monitoring and state estimation.
     """
 
+    CameraDescription: ClientUnobservableProperty[str]
+    """
+    A human-readable description of what the camera monitors, where it is installed, or the primary purpose of this monitoring stream.
+    """
+
     CurrentAnalysis: ClientObservableProperty[str]
     """
     The most recent estimation of which known states the monitored target is likely to be in, serialized as JSON. The JSON value is an object with the following keys: "camera_id" (String), a server-defined identifier for the monitored camera or target; "camera_name" (String), a human-readable name for the monitored camera or target; "camera_description" (String), a human-readable description of what the camera monitors, where it is installed, or its primary purpose; "ts" (Real or null), the timestamp of the analysis result in Unix time seconds, or null if no result is available yet; and "estimates" (Array), a list of estimate objects. Each estimate object contains "roi" (String), the region-of-interest name; "prob" (Real or null), the normalized probability-like value for this ROI and state; "state_name" (String), the name of the estimated state; "score" (Real or null), the raw similarity or confidence score for this ROI and state; and "description" (String), a human-readable explanation of the meaning of the state. The reserved state name "__none__" represents the case where none of the known states matches the observed target in that ROI.

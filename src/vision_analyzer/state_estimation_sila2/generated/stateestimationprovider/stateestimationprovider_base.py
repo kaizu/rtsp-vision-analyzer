@@ -44,6 +44,15 @@ class StateEstimationProviderBase(FeatureImplementationBase, ABC):
         :return: The RTSP URL of the camera stream used by the server for real-time monitoring and state estimation.
         """
 
+    @abstractmethod
+    def get_CameraDescription(self, *, metadata: MetadataDict) -> str:
+        """
+        A human-readable description of what the camera monitors, where it is installed, or the primary purpose of this monitoring stream.
+
+        :param metadata: The SiLA Client Metadata attached to the call
+        :return: A human-readable description of what the camera monitors, where it is installed, or the primary purpose of this monitoring stream.
+        """
+
     def update_CurrentAnalysis(
         self, CurrentAnalysis: str, queue: Optional[Queue[str]] = None
     ) -> None:

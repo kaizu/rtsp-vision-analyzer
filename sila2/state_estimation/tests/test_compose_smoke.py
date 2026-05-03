@@ -97,5 +97,9 @@ def test_compose_smoke(tmp_path):
             client.StateEstimationProvider.RtspUrl.get()
             == f"/camera_data/{video_path.name}"
         )
+        assert (
+            client.StateEstimationProvider.CameraDescription.get()
+            == "Monitors the incubator shelf."
+        )
     finally:
         subprocess.run(down_args, check=True, env=env)

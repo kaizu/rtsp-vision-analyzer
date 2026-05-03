@@ -30,14 +30,24 @@ def render(payload: str, *, raw: bool) -> str:
     if raw:
         return payload
     try:
-        return json.dumps(json.loads(payload), indent=2, ensure_ascii=False, sort_keys=True)
+        return json.dumps(
+            json.loads(payload), indent=2, ensure_ascii=False, sort_keys=True
+        )
     except json.JSONDecodeError:
         return payload
+
+
+def print_properties(client: Client) -> None:
+    feature = client.StateEstimationProvider
+    print(f"AnalysisRateHz: {feature.AnalysisRateHz.get()}")
+    print(f"RtspUrl: {feature.RtspUrl.get()}")
+    print(f"CameraDescription: {feature.CameraDescription.get()}")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     client = Client(args.host, args.port, insecure=True)
+    print_properties(client)
 
     if args.once:
         payload = client.StateEstimationProvider.CurrentAnalysis.get()

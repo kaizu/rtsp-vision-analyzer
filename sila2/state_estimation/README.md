@@ -39,7 +39,7 @@ The mounted directory must contain:
 
 ## Sample Client
 
-The following script first prints `AnalysisRateHz` and `RtspUrl`, then keeps printing `CurrentAnalysis`:
+The following script first prints `AnalysisRateHz`, `RtspUrl`, and `CameraDescription`, then keeps printing `CurrentAnalysis`:
 
 ```bash
 uv run python sila2/state_estimation/examples/stream_current_analysis.py --host 127.0.0.1 --port 50051
@@ -53,6 +53,7 @@ The server also exposes two unobservable properties:
 
 - `AnalysisRateHz`: the configured `analysis.rate_hz` value from `config.toml`
 - `RtspUrl`: the configured RTSP URL from `config.toml`
+- `CameraDescription`: a human-readable description of what the camera monitors, where it is installed, or its primary purpose
 
 ## Tests
 

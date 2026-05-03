@@ -12,6 +12,8 @@ service StateEstimationProvider {
   rpc Get_AnalysisRateHz (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Get_AnalysisRateHz_Parameters) returns (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Get_AnalysisRateHz_Responses) {}
   /* The RTSP URL of the camera stream used by the server for real-time monitoring and state estimation. */
   rpc Get_RtspUrl (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Get_RtspUrl_Parameters) returns (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Get_RtspUrl_Responses) {}
+  /* A human-readable description of what the camera monitors, where it is installed, or the primary purpose of this monitoring stream. */
+  rpc Get_CameraDescription (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Get_CameraDescription_Parameters) returns (sila2.com.kaizu.visionanalyzer.stateestimationprovider.v1.Get_CameraDescription_Responses) {}
 }
 
 /* Parameters for CurrentAnalysis */
@@ -39,4 +41,13 @@ message Get_RtspUrl_Parameters {
 /* Responses of RtspUrl */
 message Get_RtspUrl_Responses {
   sila2.org.silastandard.String RtspUrl = 1;  /* The RTSP URL of the camera stream used by the server for real-time monitoring and state estimation. */
+}
+
+/* Parameters for CameraDescription */
+message Get_CameraDescription_Parameters {
+}
+
+/* Responses of CameraDescription */
+message Get_CameraDescription_Responses {
+  sila2.org.silastandard.String CameraDescription = 1;  /* A human-readable description of what the camera monitors, where it is installed, or the primary purpose of this monitoring stream. */
 }

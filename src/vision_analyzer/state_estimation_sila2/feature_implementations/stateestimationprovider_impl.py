@@ -42,6 +42,10 @@ class StateEstimationProviderImpl(StateEstimationProviderBase):
             raise ValueError("camera config is missing url")
         return config.url
 
+    def get_CameraDescription(self, *, metadata: MetadataDict) -> str:
+        del metadata
+        return self._load_camera_data().description or ""
+
     def start(self) -> None:
         super().start()
         try:

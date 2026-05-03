@@ -60,6 +60,7 @@ def test_feature_impl_updates_property_from_adapter(tmp_path: Path):
     assert impl.current_CurrentAnalysis == adapter.current_payload()
     assert impl.get_AnalysisRateHz(metadata={}) == 2.5
     assert impl.get_RtspUrl(metadata={}) == "rtsp://example.local/stream"
+    assert impl.get_CameraDescription(metadata={}) == "Monitors the incubator shelf."
     impl.stop()
     assert adapter.stopped is True
     server.child_task_executor.shutdown(wait=False)

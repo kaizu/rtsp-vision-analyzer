@@ -86,5 +86,9 @@ def test_server_exposes_current_analysis_with_fake_adapter(tmp_path, monkeypatch
             client.StateEstimationProvider.RtspUrl.get()
             == "rtsp://example.local/stream"
         )
+        assert (
+            client.StateEstimationProvider.CameraDescription.get()
+            == "Monitors the incubator shelf."
+        )
     finally:
         server.stop()

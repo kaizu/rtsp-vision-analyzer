@@ -34,4 +34,13 @@
             <Basic>String</Basic>
         </DataType>
     </Property>
+    <Property>
+        <Identifier>CameraDescription</Identifier>
+        <DisplayName>Camera Description</DisplayName>
+        <Description>A human-readable description of what the camera monitors, where it is installed, or the primary purpose of this monitoring stream.</Description>
+        <Observable>No</Observable>
+        <DataType>
+            <Basic>String</Basic>
+        </DataType>
+    </Property>
 </Feature>
