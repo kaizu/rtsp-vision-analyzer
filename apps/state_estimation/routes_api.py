@@ -117,7 +117,7 @@ async def upsert_reference(
         raise HTTPException(status_code=400, detail="no active camera configured")
 
     if mode == "current":
-        frame = runtime.camera.get_latest()
+        frame = runtime.get_latest_frame()
         if frame is None:
             raise HTTPException(status_code=503, detail="camera frame unavailable")
         image_bgr = frame
