@@ -1,4 +1,5 @@
 name = "Camera 179"
+description = ""
 url = "rtsp://10.5.1.130:8554/ipcam179"
 reconnect_max_delay = 30
 
@@ -14,11 +15,14 @@ height = 374
 [states.none]
 threshold = 0.85
 temperature = 0.05
+description = ""
 
 [states.pealed]
 threshold = 0.85
 temperature = 0.05
+description = ""
 
 [states.sealed]
 threshold = 0.85
 temperature = 0.05
+description = ""
